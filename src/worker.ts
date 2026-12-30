@@ -159,9 +159,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     return `The board is open in ${result.workspace}.`
   })
 
-  orca.settings.onDidChange(({ key }) => {
-    if (key === 'folder') orca.panels.post('board.changed', {})
-  })
+  orca.settings.onDidChange(() => orca.panels.post('board.changed', {}))
 }
 
 export function deactivate(): void {

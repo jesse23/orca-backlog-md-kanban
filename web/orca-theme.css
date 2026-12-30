@@ -1,11 +1,11 @@
 /* Orca's theme for the board: the one place where Backlog.md's design tokens take what Orca hands the frame. Orca updates
-   its variables in place, so the board follows any theme at once. Without data-colors="orca" nothing here applies.
+   its variables in place, so the board follows any theme at once. Loaded after Backlog.md's styles, whose own colors it replaces.
 
    Themes differ too much to copy one variable to the other: some use one color for background and cards, others an accent
    too dark to read as text. So fills are steps from the card toward the text, and colored text keeps the theme's hue but
-   gets a lightness that can be read. Orca has no amber and no syntax colors: those keep Backlog.md's hues, at the same
-   lightness. Checked at 4.5:1 for text and 3:1 for marks on every fill, over all themes in Orca and its theme plugins. */
-:root[data-colors="orca"] {
+   gets a lightness that can be read. Orca has no color for "waiting for a person" and none for
+   code: the first is orange, so that it differs from the states, the others keep Backlog.md's hues, at the same lightness. Checked at 4.5:1 for text and 3:1 for marks on every fill, over all themes in Orca and its theme plugins. */
+:root {
 	--text: 0.45;
 	--readable: min(l, 0.45);
 	--mark: min(l, 0.58);
@@ -27,7 +27,7 @@
 	--color-accent-text: oklch(from var(--orca-primary) var(--readable) c h);
 	--color-blocked: oklch(from var(--orca-destructive) var(--readable) c h);
 	--color-blocked-bg: color-mix(in oklab, var(--orca-destructive) 12%, var(--orca-card));
-	--color-you: oklch(var(--text) 0.11 72);
+	--color-you: oklch(var(--text) 0.13 52);
 	--color-you-bg: color-mix(in oklab, var(--color-you) 12%, var(--orca-card));
 
 	--color-syntax-keyword: oklch(var(--text) 0.12 260);
@@ -37,14 +37,14 @@
 	--font-sans: var(--orca-font-sans);
 	--font-mono: var(--orca-font-mono);
 }
-:root[data-colors="orca"].dark {
+:root.dark {
 	--text: 0.84;
 	--readable: max(l, 0.84);
 	--mark: max(l, 0.68);
 }
 
 /* The titles and bars of callouts such as [!WARNING], which the Markdown library colors by itself. */
-:root[data-colors="orca"] .wmde-markdown {
+:root .wmde-markdown {
 	--color-attention-fg: var(--color-you) !important;
 	--color-attention-emphasis: var(--color-you) !important;
 	--color-danger-fg: var(--color-blocked) !important;
@@ -54,3 +54,23 @@
 	--color-done-fg: var(--color-accent-text) !important;
 	--color-done-emphasis: var(--color-accent-strong) !important;
 }
+
+/* The states of the board, in the calm way of Todo Kanso (see THIRD_PARTY_NOTICES.md): the color is in the state's icon only,
+   wherever that shows. The column is a plain fill with a quiet title, and finished cards recede into it. The hue comes from
+   states.ts. Orca hands over a single accent, of any hue, which already marks focus and drop targets, so it is not used here. */
+:root { --state-l: 0.6; }
+:root.dark { --state-l: 0.76; }
+[data-stage] { --state: color-mix(in oklab, oklch(var(--state-l) 0.15 var(--state-hue)) 92%, var(--orca-foreground)); }
+[data-status-mark][data-stage] .stroke-accent-strong { stroke: var(--state); }
+[data-status-mark][data-stage] :is(.fill-accent-strong, .fill-ink) { fill: var(--state); }
+
+[data-motion-group] h3 { color: var(--color-ink-2); }
+/* Not while a card is held over the column: then it shows the drop color. */
+[data-motion-group]:not(.bg-hover) {
+	border-color: transparent;
+	background-color: color-mix(in oklab, var(--orca-foreground) 4%, var(--orca-background));
+}
+[data-motion-group][data-stage="done"] [data-motion-task] .bg-surface { background-color: transparent; }
+[data-motion-group][data-stage="done"] [data-motion-task] h4 { color: var(--color-ink-3); }
+/* The ring of checked criteria on a card is no state, so it has no color. */
+[data-motion-task] svg .stroke-accent-strong { stroke: var(--color-ink-2); }

@@ -12,8 +12,9 @@ export async function writeNotices(inputs: string[]): Promise<void> {
 	}
 	const parts = [
 		"# Third-party notices\n\nThis plugin contains the code below. Each part keeps its own license.",
-		`## Backlog.md 2.1.1\n\nhttps://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in \`vendor/backlog\` and, built, in \`board/\`. Changed: the columns of \`Board.tsx\` have no "add task" control (\`scripts/vendor.ts\`), and the files that \`scripts/build.ts\` lists are replaced by those in \`web/swaps\`.\n\n\`\`\`text\n${(await readFile(join(root, "vendor/backlog/LICENSE"), "utf8")).trim()}\n\`\`\``,
+		`## Backlog.md 2.1.1\n\nhttps://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in \`vendor/backlog\` and, built, in \`board/\`. Changed: the columns of \`Board.tsx\` have no "add task" control, and \`BoardColumn.tsx\` and \`StatusMark.tsx\` name their state (\`scripts/vendor.ts\`), and the files that \`scripts/build.ts\` lists are replaced by those in \`web/swaps\`.\n\n\`\`\`text\n${(await readFile(join(root, "vendor/backlog/LICENSE"), "utf8")).trim()}\n\`\`\``,
 		`## Geist and Geist Mono\n\nhttps://github.com/vercel/geist-font, as shipped with Backlog.md, inside \`board/board.css\`.\n\n\`\`\`text\n${(await readFile(join(root, "vendor/backlog/src/web/fonts/OFL.txt"), "utf8")).trim()}\n\`\`\``,
+		`## Todo Kanso 0.5.3\n\nThe way the board colors its states, in \`web/states.ts\` and \`web/orca-theme.css\`, follows this plugin: the order of the hues, where they show, and finished cards that recede.\n\n\`\`\`text\n${(await readFile(join(root, "web/KANSO-LICENSE"), "utf8")).trim()}\n\`\`\``,
 	];
 	const missing: string[] = [];
 	for (const folder of [...folders].sort()) {

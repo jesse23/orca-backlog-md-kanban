@@ -6,7 +6,7 @@
 - For more room, press **Open in a tab** there, or run **Backlog board: Open** from the command palette.
 - Set **Board folder** in Settings, under Plugins, or in the board itself the first time: a Backlog.md workspace or a single project. A workspace with several projects has a list to pick one from.
 - Drag a card to another column or place. Select several with Cmd or Shift and drag them together. Click a card to read it; the cross or Escape leads back to the board.
-- The palette button in the header switches between Backlog.md's own colors and Orca's theme, for the panel and the tab. It is also the **Colors** setting.
+- The board wears Orca's theme, whichever that is. Each state has its own color, by its place in the workflow: none for the first, green for the last.
 - Changes made by the command line or an agent appear by themselves.
 
 Orca opens a tab only for a file, so the board hangs on `.backlog-board/Backlog board` in the workspace you open it from. The side panel needs no file. It is empty, a `.gitignore` beside it keeps the folder out of Git, and you can delete it.

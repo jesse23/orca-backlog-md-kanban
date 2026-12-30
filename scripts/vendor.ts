@@ -10,9 +10,30 @@ const root = resolve(import.meta.dir, "..");
 const target = resolve(root, "vendor/backlog");
 const checkout = resolve(process.argv[2] ?? "");
 
-// The board of this plugin moves tasks but does not create them, so its columns have no "add task" controls.
+// The board of this plugin moves tasks but does not create them, so its columns have no "add task" controls. Columns and
+// status marks say which color their state has in Orca's theme (web/states.ts).
 const PATCHES = [
 	{ file: "web/components/Board.tsx", from: "    onQuickCreateTask: handleQuickCreateTask,\n", to: "" },
+	{
+		file: "web/components/StatusMark.tsx",
+		from: "import { createStatusResolver } from \"../../utils/terminal-status.ts\";\n",
+		to: "import { stateProps } from \"@board/states\";\nimport { createStatusResolver } from \"../../utils/terminal-status.ts\";\n",
+	},
+	{
+		file: "web/components/StatusMark.tsx",
+		from: "<span data-status-mark className=\"inline-flex size-3.5 shrink-0\" {...accessibilityProps}>",
+		to: "<span data-status-mark {...stateProps(status, statuses)} className=\"inline-flex size-3.5 shrink-0\" {...accessibilityProps}>",
+	},
+	{
+		file: "web/components/BoardColumn.tsx",
+		from: "import StatusMark from \"./StatusMark\";\n",
+		to: "import { stateProps } from \"@board/states\";\nimport StatusMark from \"./StatusMark\";\n",
+	},
+	{
+		file: "web/components/BoardColumn.tsx",
+		from: "\t\t\tdata-motion-group={title}\n",
+		to: "\t\t\tdata-motion-group={title}\n\t\t\t{...stateProps(title, columnTitles)}\n",
+	},
 ];
 
 const scratch = await mkdtemp(join(tmpdir(), "backlog-board-"));

@@ -1,4 +1,5 @@
 import { type ComponentProps, Fragment, type ReactNode, useId } from "react";
+import { stateProps } from "@board/states";
 import StatusMark from "./StatusMark";
 
 /**
@@ -66,6 +67,7 @@ export function BoardColumnFrame({
 	return (
 		<div
 			data-motion-group={title}
+			{...stateProps(title, columnTitles)}
 			role="group"
 			aria-labelledby={headingId}
 			className={`flex min-h-24 min-w-0 flex-col gap-2 rounded-panel border p-2 transition-colors duration-200 ${headerOnlyOnMobile ? "max-sm:min-h-0 max-sm:py-1" : ""} ${

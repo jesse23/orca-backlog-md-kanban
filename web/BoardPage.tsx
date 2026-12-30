@@ -10,7 +10,7 @@ import TaskMotion from "@backlog/web/components/TaskMotion";
 import TaskRouteNotice from "@backlog/web/components/TaskRouteNotice";
 import TaskSession from "@backlog/web/components/TaskSession";
 import { useOpenTask } from "@backlog/web/components/TaskLink";
-import { Button, IconButton, SelectPopover } from "@backlog/web/components/ui";
+import { Button, SelectPopover } from "@backlog/web/components/ui";
 import { useAddressBarLocation } from "@backlog/web/contexts/AddressBarLocationContext";
 import { useI18n } from "@backlog/web/contexts/I18nContext";
 import { ProjectProvider } from "@backlog/web/contexts/ProjectContext";
@@ -24,7 +24,6 @@ import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
 import type { Board as BoardData, Failure } from "../src/protocol";
 import { BoardClient } from "./client";
-import { useColors } from "./colors";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
 import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
@@ -119,31 +118,9 @@ function OpenInTab({ onRefused }: { onRefused: (reason: string | null) => void }
 		setBusy(false);
 	};
 	return (
-		<Button variant="secondary" size="sm" disabled={busy} onClick={() => void open()}>
+		<Button variant="secondary" size="sm" className="absolute right-2 top-3 z-10 lg:right-5" disabled={busy} onClick={() => void open()}>
 			Open in a tab
 		</Button>
-	);
-}
-
-/** Switches between Backlog.md's own colors and Orca's theme. Pressed in while the board wears Orca's. */
-function ColorsButton({ onRefused }: { onRefused: (reason: string | null) => void }) {
-	const { colors, choose } = useColors();
-	const worn = colors === "orca";
-	return (
-		<IconButton
-			label="Use Orca's theme"
-			title={worn ? "Orca's theme is on. Click for Backlog.md's own colors." : "Use Orca's theme"}
-			variant="secondary"
-			size="sm"
-			active={worn}
-			aria-pressed={worn}
-			onClick={() => void choose(worn ? "backlog" : "orca").then(() => onRefused(null), (error: Error) => onRefused(error.message))}
-		>
-			<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-				<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.9-.8 1.9-1.8 0-1.2-1-1.6-1-2.7 0-.9.7-1.5 1.6-1.5H17a4 4 0 0 0 4-4c0-4.5-4-8-9-8z" />
-				<path d="M7.5 11.5h.01M10.5 7.5h.01M15 7.8h.01" />
-			</svg>
-		</IconButton>
 	);
 }
 
@@ -151,7 +128,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 	const { t } = useI18n();
 	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(saved.project, first);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
-	const [buttonRefused, setButtonRefused] = useState<string | null>(null);
+	const [tabRefused, setTabRefused] = useState<string | null>(null);
 	const project = board?.project ?? null;
 	const client = useMemo(
 		() => new BoardClient(project, (reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve }))),
@@ -192,10 +169,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 				<BoardAccess client={client} canWrite>
 					<main tabIndex={-1} className="relative flex h-full min-w-0 flex-col outline-none">
 						<div inert={Boolean(taskRouteOf(location))} className="flex min-h-0 flex-1 flex-col">
-							<div className="absolute right-2 top-3 z-10 flex items-center gap-1.5 lg:right-5">
-								<ColorsButton onRefused={setButtonRefused} />
-								{inPanel && <OpenInTab onRefused={setButtonRefused} />}
-							</div>
+							{inPanel && <OpenInTab onRefused={setTabRefused} />}
 							<PageHeader
 								title={t(APP_PAGES.tasks.labelKey)}
 								count={board ? tasks.length : undefined}
@@ -216,9 +190,9 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 										triggerClassName="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-sm text-ink hover:bg-hover focus-ring"
 									/>
 								)}
-								{(failure ?? buttonRefused) && (
+								{(failure ?? tabRefused) && (
 									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
-										{failure?.message ?? buttonRefused}
+										{failure?.message ?? tabRefused}
 									</p>
 								)}
 							</PageHeader>

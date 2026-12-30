@@ -25,6 +25,8 @@ export async function build(backlog = resolve(root, "vendor/backlog"), outdir = 
 	const swap: Bun.BunPlugin = {
 		name: "backlog",
 		setup(builder) {
+			// What the patched files of Backlog.md take from this plugin.
+			builder.onResolve({ filter: /^@board\// }, ({ path }) => ({ path: resolve(root, "web", `${path.slice("@board/".length)}.ts`) }));
 			builder.onResolve({ filter: /^(@backlog\/|\.)/ }, ({ path, importer }) => {
 				const inside = path.startsWith("@backlog/");
 				if (!inside && !importer.startsWith(src)) return undefined;

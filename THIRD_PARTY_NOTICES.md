@@ -4,7 +4,7 @@ This plugin contains the code below. Each part keeps its own license.
 
 ## Backlog.md 2.1.1
 
-https://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in `vendor/backlog` and, built, in `board/`. Changed: the columns of `Board.tsx` have no "add task" control (`scripts/vendor.ts`), and the files that `scripts/build.ts` lists are replaced by those in `web/swaps`.
+https://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in `vendor/backlog` and, built, in `board/`. Changed: the columns of `Board.tsx` have no "add task" control, and `BoardColumn.tsx` and `StatusMark.tsx` name their state (`scripts/vendor.ts`), and the files that `scripts/build.ts` lists are replaced by those in `web/swaps`.
 
 ```text
 MIT License
@@ -128,6 +128,34 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+```
+
+## Todo Kanso 0.5.3
+
+The way the board colors its states, in `web/states.ts` and `web/orca-theme.css`, follows this plugin: the order of the hues, where they show, and finished cards that recede.
+
+```text
+MIT License
+
+Copyright (c) 2026 0xskars
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## @babel/runtime 7.29.20

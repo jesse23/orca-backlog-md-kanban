@@ -13,7 +13,7 @@
     "jsxImportSource": "react",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"],
-    "paths": { "@backlog/*": ["../vendor/backlog/src/*"] }
+    "paths": { "@backlog/*": ["../vendor/backlog/src/*"], "@board/*": ["./*"] }
   },
   "include": [".", "../.orca/types/orca-host/index.d.ts", "../.orca/types/orca-frame/index.d.ts"]
 }

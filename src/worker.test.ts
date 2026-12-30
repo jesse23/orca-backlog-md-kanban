@@ -8,6 +8,7 @@ import { findBacklog, parseConfig } from './cli'
 import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
+import { stateHue } from '../web/states'
 
 const command = await findBacklog()
 const made: string[] = []
@@ -190,12 +191,21 @@ test('showing the board in the side panel makes no tab and no folder', async () 
   assert.ok(!existsSync(join(workspace, '.backlog-board')))
 })
 
-test('the colors are a setting that changes nothing about the board', async () => {
-  const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
-  const colors = manifest.contributes.settings.find((item: { key: string }) => item.key === 'colors')
-  assert.equal(colors.default, 'backlog')
-  assert.deepEqual(colors.enum, ['backlog', 'orca'])
-  assert.deepEqual(manifest.capabilities.map((item: { kind: string }) => item.kind), ['settings:own', 'workspace:read', 'workspace:write'])
+test('colors states by their place, whatever they are called', () => {
+  const hues = (...statuses: string[]) => statuses.map((status) => stateHue(status, statuses))
+  const five = hues('Backlog', 'Ready', 'In Progress', 'In Review', 'Done')
+  assert.deepEqual(five, [null, 255, 90, 303, 155])
+  assert.deepEqual(hues('A', 'B', 'C', 'D', 'E'), five)
+  assert.deepEqual(hues('To Do', 'In Progress', 'Done'), [null, 90, 155])
+  assert.deepEqual(hues('Open', 'Closed'), [null, 155])
+  assert.deepEqual(hues('All'), [155])
+  // Up to seven states all differ, and none is close to the orange (52) and red (about 25) of warnings.
+  const seven = hues('1', '2', '3', '4', '5', '6', '7')
+  assert.equal(new Set(seven).size, 7)
+  assert.ok(seven.every((hue) => hue === null || (hue >= 85 && hue <= 345)))
+  assert.equal(hues('1', '2', '3', '4', '5', '6', '7', '8', '9').at(-1), 155)
+  assert.equal(stateHue('in progress ', ['Backlog', 'In Progress', 'Done']), 90)
+  assert.equal(stateHue('Unknown', ['Backlog', 'Done']), null)
 })
 
 test('places cards as Backlog.md does', () => {
