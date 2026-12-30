@@ -4,7 +4,7 @@ This plugin contains the code below. Each part keeps its own license.
 
 ## Backlog.md 2.1.1
 
-https://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in `vendor/backlog` and, built, in `board/`. Changed: the columns of `Board.tsx` have no "add task" control, and `BoardColumn.tsx` and `StatusMark.tsx` name their state, and `TaskTags.tsx` its labels (`scripts/vendor.ts`), and the files that `scripts/build.ts` lists are replaced by those in `web/swaps`.
+https://github.com/MrLesk/Backlog.md, tag v2.1.1. Its web board, task panel and styles are in `vendor/backlog` and, built, in `board/`. Changed: the columns of `Board.tsx` have no "add task" control, and `BoardColumn.tsx` and `StatusMark.tsx` name their state, `TaskTags.tsx` its labels and `PriorityBars.tsx` its number of bars (`scripts/vendor.ts`), and the files that `scripts/build.ts` lists are replaced by those in `web/swaps`.
 
 ```text
 MIT License

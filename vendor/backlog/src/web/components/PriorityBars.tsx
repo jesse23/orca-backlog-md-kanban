@@ -22,7 +22,7 @@ export default function PriorityBars({ priority, priorities }: PriorityBarsProps
 		: t("tasks.noPriority");
 
 	return (
-		<span role="img" aria-label={name} title={name} className="inline-flex shrink-0">
+		<span role="img" data-priority-bars={filledBars} aria-label={name} title={name} className="inline-flex shrink-0">
 			<svg viewBox="0 0 14 11" className="h-[11px] w-3.5" aria-hidden="true">
 				{BAR_HEIGHTS.map((height, index) => (
 					<rect
