@@ -20,10 +20,10 @@
   "main": "src/worker.ts",
   "contributes": {
     "panels": [
-      { "id": "open", "title": "Backlog.md Kanban", "icon": "layers", "entry": "board/panel.html", "ui": "html", "whenHidden": "keep" }
+      { "id": "open", "title": "Backlog.md", "icon": "layers", "entry": "board/panel.html", "ui": "html", "whenHidden": "keep" }
     ],
     "customEditors": [
-      { "id": "board", "title": "Backlog.md Kanban", "filenames": ["Backlog.md Kanban"], "entry": "board/index.html", "frame": "isolated" }
+      { "id": "board", "title": "Backlog.md", "filenames": ["Backlog.md Kanban"], "entry": "board/index.html", "frame": "isolated" }
     ],
     "commands": [{ "id": "open", "title": "Backlog.md Kanban: Open", "when": "workspace" }],
     "settings": [

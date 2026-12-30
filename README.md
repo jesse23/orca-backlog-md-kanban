@@ -35,7 +35,7 @@ orca plugin install jesse23/orca-backlog-md-kanban
 
 Orca shows what the plugin may do and asks before it runs it.
 
-1. Open **Backlog.md Kanban** in the right sidebar.
+1. Open **Backlog.md** in the right sidebar.
 2. Type the folder of your project, the one that holds `backlog`, or of a Backlog.md workspace. A full path, or one that starts with `~/`. You can change it later in Settings, under Plugins.
 3. For more room, run **Backlog.md Kanban: Open** from the command palette. This opens the same board in a tab.
 

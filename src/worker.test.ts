@@ -231,6 +231,17 @@ test('opens the tab in the focused workspace and keeps its file out of Git', asy
   assert.deepEqual(from.refusals, [])
 })
 
+test('titles the panel and the tab Backlog.md, without taking files of that name', () => {
+  const { contributes } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  const [panel] = contributes.panels
+  const [editor] = contributes.customEditors
+  assert.equal(panel.title, 'Backlog.md')
+  assert.equal(editor.title, 'Backlog.md')
+  assert.deepEqual(editor.filenames, [main.TAB_FILE])
+  assert.equal(editor.extensions, undefined)
+  assert.notEqual(main.TAB_FILE.toLowerCase(), 'backlog.md')
+})
+
 test('showing the board in the side panel makes no tab and no folder', async () => {
   const workspace = temporary()
   project(workspace, 'ONE', ['First'])

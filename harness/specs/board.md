@@ -17,6 +17,8 @@ Backlog.md's own, in Orca's side panel or in a tab.
   Test: `showing the board in the side panel makes no tab and no folder`
 - **S5** The command opens the board in a tab of the focused workspace. Its empty file stays out of Git.
   Test: `opens the tab in the focused workspace and keeps its file out of Git`
+- **S25** The side panel and the tab are both titled "Backlog.md". The plugin never opens a file that is really named so.
+  Test: `titles the panel and the tab Backlog.md, without taking files of that name`
 
 ### Moving cards
 
