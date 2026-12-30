@@ -4,6 +4,22 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 
+/** Packages whose npm package has no license file: the text is in `licenses/`, and this says where it is from. */
+const FOUND: Record<string, { version: string; from: string }> = {
+	"@uiw/react-markdown-preview": {
+		version: "5.2.1",
+		from: "The npm package has no license file. This is `LICENSE` of https://github.com/uiwjs/react-markdown-preview at tag v5.2.1.",
+	},
+	boolbase: {
+		version: "1.0.0",
+		from: "The npm package names the license ISC and has no license file. This is `LICENSE` of https://github.com/fb55/boolbase at commit e06fa8f; its author added it in 2015, when 1.0.0 was the only version, and there is no tag for 1.0.0.",
+	},
+	"remark-github-blockquote-alert": {
+		version: "1.3.1",
+		from: "The npm package names the license MIT and has no license file, nor has tag v1.3.1. This is `LICENSE` of https://github.com/jaywcjlove/remark-github-blockquote-alert at commit 73ca189, which its author added later.",
+	},
+};
+
 export async function writeNotices(inputs: string[]): Promise<void> {
 	const folders = new Set<string>();
 	for (const input of inputs) {
@@ -20,9 +36,12 @@ export async function writeNotices(inputs: string[]): Promise<void> {
 	for (const folder of [...folders].sort()) {
 		const { name, version, license } = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
 		const file = (await readdir(folder)).find((entry) => /^licen[cs]e/i.test(entry));
-		if (!file) missing.push(`${name} (${license})`);
-		const text = file ? (await readFile(join(folder, file), "utf8")).trim() : "The package has no license file.";
-		parts.push(`## ${name} ${version}\n\n${license}\n\n\`\`\`text\n${text}\n\`\`\``);
+		const found = file || FOUND[name]?.version !== version ? undefined : FOUND[name];
+		if (!file && !found) missing.push(`${name} ${version} (${license})`);
+		const path = file ? join(folder, file) : found && join(root, "licenses", `${name.replace("/", "__")}.txt`);
+		const text = path ? (await readFile(path, "utf8")).trim() : "The package has no license file.";
+		const from = found ? `\n\n${found.from}` : "";
+		parts.push(`## ${name} ${version}\n\n${license}${from}\n\n\`\`\`text\n${text}\n\`\`\``);
 	}
 	await writeFile(join(root, "THIRD_PARTY_NOTICES.md"), `${parts.join("\n\n")}\n`);
 	console.log(`${folders.size} packages in the notices${missing.length ? `; without a license file: ${missing.join(", ")}` : ""}`);

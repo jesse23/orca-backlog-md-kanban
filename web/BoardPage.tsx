@@ -87,9 +87,13 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 		void refresh();
 		const changed = orca.plugin.on("board.changed", () => void refresh());
 		const timer = setInterval(() => void refresh(), REFRESH_MS);
+		// A page that Orca kept while it was hidden may have slept through its timer.
+		const seen = () => document.visibilityState === "visible" && void refresh();
+		document.addEventListener("visibilitychange", seen);
 		return () => {
 			changed.dispose();
 			clearInterval(timer);
+			document.removeEventListener("visibilitychange", seen);
 		};
 	}, [refresh]);
 
