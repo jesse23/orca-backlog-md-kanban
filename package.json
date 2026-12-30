@@ -1,0 +1,26 @@
+{
+  "name": "backlog-board",
+  "private": true,
+  "type": "module",
+  "description": "Build tools of the plugin. Orca loads the built files in board/, so installing this is only needed to rebuild them.",
+  "scripts": {
+    "vendor": "bun scripts/vendor.ts",
+    "build": "bun scripts/build.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@uiw/react-markdown-preview": "5.2.1",
+    "bun-plugin-tailwind": "0.1.2",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-to-string": "4.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "7.18.8",
+    "react-tooltip": "6.0.13",
+    "tailwindcss": "4.3.5",
+    "yaml": "2.9.1",
+    "gray-matter": "4.0.3"
+  }
+}

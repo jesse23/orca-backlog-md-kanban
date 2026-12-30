@@ -1,0 +1,972 @@
+/*!
+Copyright 2026 The Geist Project Authors (https://github.com/vercel/geist-font)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+https://openfontlicense.org
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded, 
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+/* The comment above is a copy of src/web/fonts/OFL.txt, the license of the Geist fonts declared below; keep the
+   two identical. It must stay the first thing in this file and keep its "/*!" opening: the minifier drops every
+   other comment, and this one is how the full license text ships inside every build together with the fonts.
+   scripts/smoke-compiled-build.ts fails if the text is missing from the built stylesheet. */
+@import "tailwindcss";
+@import "./architecture.css";
+@import "./task-flow.css";
+@import "./treemap.css";
+@import "./workspace-overview.css";
+@import "./motion.css";
+@import '@uiw/react-markdown-preview/markdown.css';
+
+@source not inline("{rounded-full}");
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The font files and their license (OFL.txt) are in src/web/fonts. They are the upright variable faces of the
+   Geist 1.9.2 release, where they are named fonts/Geist/webfonts/Geist[wght].woff2 and
+   fonts/GeistMono/webfonts/GeistMono[wght].woff2. Bun embeds a url() file in the built stylesheet only when it
+   is smaller than 128 KiB. Both fonts are, so the browser never requests a font;
+   scripts/smoke-compiled-build.ts fails if one stops being embedded. */
+@font-face {
+    font-family: "Geist";
+    src: url("../fonts/Geist-Variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: "Geist Mono";
+    src: url("../fonts/GeistMono-Variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+}
+
+/* Design tokens: the one definition of the shared colors, radii and typefaces of the web UI. New and restyled
+   components use them. Pages that still use Tailwind's gray and blue classes have not moved onto them yet.
+   @theme holds the light values and .dark below overrides them, so components use the Tailwind utilities
+   (bg-paper, bg-surface, text-ink-2, border-line, rounded-panel, font-mono) without dark: variants.
+   When you change a color, keep every text color at a contrast of 4.5:1 or more on paper, surface,
+   surface-2 and hover in both themes, and status or focus marks at 3:1 or more.
+   Write colors as hex, rgb() or hsl(): diagrams take their colors from these tokens (src/web/utils/mermaid.ts), and
+   Mermaid cannot read oklch() or color-mix().
+   "static" keeps every token in the built stylesheet even while no utility uses it. Without it, Tailwind drops
+   the light value of an unused token, while its dark value below is plain CSS and stays. */
+@theme static {
+    --color-paper: #F2F5F7;         /* page background */
+    --color-surface: #FFFFFF;       /* panels */
+    --color-surface-2: #EDF1F4;     /* group headers, chips, code */
+    --color-hover: #EAEEF2;         /* row and button hover */
+    --color-line: #D6DEE5;          /* hairlines */
+    --color-line-soft: #E6EBEF;     /* row separators */
+    --color-ink: #0E3149;           /* text; background of the primary button and tooltips */
+    --color-ink-2: #455E75;         /* secondary text */
+    --color-ink-3: #54687A;         /* IDs, counts, hints */
+    --color-on-ink: #FFFFFF;        /* text on an ink background: primary button, tooltips */
+    --color-accent: #00C0C9;        /* logo teal, for the bars of the logo only; too light for text or marks */
+    --color-accent-strong: #008A93; /* teal marks on a surface: work in motion, keyboard focus */
+    --color-accent-text: #00717A;   /* teal text */
+    --color-you: #8A5200;           /* waiting for a person */
+    --color-you-bg: #FDF1DA;
+    --color-blocked: #B3261E;       /* blocked */
+    --color-blocked-bg: #FBE6E3;
+    --color-syntax-keyword: #2461E6; /* syntax coloring of the file viewer and of code in rendered Markdown: */
+    --color-syntax-string: #0E7B54; /* Groma's colors, a shade darker so they keep 4.5:1 on the hover of a line */
+    --color-syntax-number: #C0400C;
+
+    --radius-panel: 12px;           /* the content panel */
+    --radius-control: 8px;          /* buttons, inputs and navigation items */
+    --radius-chip: 5px;             /* chips and badges */
+    --radius-circle: 9999px;        /* round marks; the build leaves out rounded-full */
+
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-quart: cubic-bezier(0.5, 0, 0.75, 0);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+    --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    /* Text is shown as typed. With standard ligatures, both typefaces draw "->", "<--" and similar as arrows, and
+       Geist Mono joins " --" into one long dash. Tailwind applies the sans setting to all text and form controls,
+       and the mono setting to font-mono, code, kbd, samp and pre. The mono setting refers to the sans one, so the
+       two stay equal; the Markdown editor depends on that, because it draws its text area in one and the
+       highlighted copy under it in the other. */
+    --font-sans--font-feature-settings: "liga" 0;
+    --font-mono--font-feature-settings: var(--font-sans--font-feature-settings);
+}
+
+/* index.html and ThemeContext put the dark class on <html>. color-scheme draws the browser's own controls, such as
+   checkboxes and scrollbars, dark as well. */
+.dark {
+    color-scheme: dark;
+    --color-paper: #08121B;
+    --color-surface: #0D1A26;
+    --color-surface-2: #132433;
+    --color-hover: #182C3D;
+    --color-line: #22384C;
+    --color-line-soft: #172A3B;
+    --color-ink: #E4EDF3;
+    --color-ink-2: #A9BBC9;
+    --color-ink-3: #8499AA;
+    --color-on-ink: #08121B;
+    --color-accent: #00C0C9;
+    --color-accent-strong: #00C0C9;
+    --color-accent-text: #2ED3DB;
+    --color-you: #F2B552;
+    --color-you-bg: #2E2410;
+    --color-blocked: #F28B82;
+    --color-blocked-bg: #36171A;
+    --color-syntax-keyword: #79C0FF;
+    --color-syntax-string: #7EE787;
+    --color-syntax-number: #FFA657;
+}
+
+/* react-tooltip, which draws the labels of the collapsed sidebar, injects its default colors at run time with no
+   specificity and outside any layer. This unlayered :root rule outranks them: ink background, on-ink text, opaque. */
+:root {
+    --rt-color-dark: var(--color-ink);
+    --rt-color-white: var(--color-on-ink);
+    --rt-opacity: 1;
+}
+
+/* Keyboard focus for the controls of the shell: one teal outline that shows on paper and surface in both themes.
+   The outline color is set outside :focus-visible too, so a control's transition-colors cannot fade the ring in
+   from its text color. */
+@utility focus-ring {
+    outline-color: var(--color-accent-strong);
+
+    &:focus-visible {
+        outline: 2px solid var(--color-accent-strong);
+        outline-offset: 2px;
+    }
+}
+
+/* The small uppercase captions above the sidebar sections: a mono detail, like the counts they hold. */
+@utility section-caption {
+    @apply font-mono text-[11px] leading-4 font-medium uppercase tracking-[0.08em] text-ink-3;
+}
+
+/* The side padding of page headers. Page content that lines up with its header, such as the rows of the Tasks page,
+   uses the same utility, so the two edges cannot drift apart. */
+@utility panel-gutter {
+    @apply px-2 lg:px-5;
+}
+
+/* Shared task header and property controls grow with their content. */
+@utility compact-control {
+    min-height: 26px;
+    border-radius: 7px;
+}
+
+/* Inline fields align their values with the surrounding text. Forms and task properties keep the border visible. */
+@utility property-field {
+    @apply compact-control;
+    margin-left: -0.5rem;
+    width: calc(100% + 0.5rem);
+    padding-inline: 0.5rem;
+    border: 1px solid transparent;
+    transition-property: border-color, background-color;
+    transition-duration: 200ms;
+
+    &:hover,
+    &:focus-within {
+        border-color: var(--color-line);
+    }
+
+    &:focus-visible,
+    &:has(:focus-visible) {
+        outline: 2px solid var(--color-accent-strong);
+        outline-offset: 2px;
+    }
+
+    [data-framed-fields] & {
+        border-color: var(--color-line);
+        background-color: var(--color-surface);
+    }
+}
+
+/* Each column needs room for the icon, property name and a complete date input. */
+.task-properties {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr));
+
+    .property-field {
+        @apply ml-0 min-h-8 w-full min-w-0 rounded-control border-line bg-surface px-2.5 text-[13px] font-normal;
+    }
+
+    .property-field :is(input, textarea) {
+        @apply text-[13px] placeholder:font-sans placeholder:text-[13px];
+    }
+}
+
+/* A checkbox drawn the same in both themes: an ink-3 outline on the surface, and once checked an ink box with an
+   on-ink check. The browser's own box would be a gray square on the dark surface. A disabled box, on a task that
+   cannot be changed, is dimmed: a hairline on surface-2, or ink-3 once checked, with a not-allowed cursor. */
+@utility checkbox {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid var(--color-ink-3);
+    border-radius: 4px;
+    background-color: var(--color-surface);
+    transition:
+        background-color 140ms var(--ease-out-expo),
+        border-color 140ms var(--ease-out-expo);
+
+    &::before {
+        content: "";
+        width: 10px;
+        height: 10px;
+        background-color: var(--color-on-ink);
+        clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+        transform: scale(0);
+        transition: transform 160ms var(--ease-spring);
+    }
+
+    &:checked {
+        border-color: var(--color-ink);
+        background-color: var(--color-ink);
+    }
+
+    &:checked::before {
+        transform: scale(1);
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+        border-color: var(--color-line);
+        background-color: var(--color-surface-2);
+    }
+
+    &:checked:disabled {
+        border-color: var(--color-ink-3);
+        background-color: var(--color-ink-3);
+    }
+}
+
+@layer base {
+    /* The page background behind the sidebar and the content panel. It is set on body so the first paint,
+       before the app renders, already has the colors of the stored theme, and it fades with the controls
+       when the theme changes. */
+    body {
+        @apply bg-paper text-ink antialiased transition-colors duration-200;
+    }
+
+    button {
+        cursor: pointer;
+    }
+
+    button:disabled {
+        cursor: not-allowed;
+    }
+
+    /* Scrollbars: no track, only a thumb tinted for the active theme. scrollbar-color
+       inherits, so every scroll container picks it up - page, tables, modals, dropdowns. */
+    html {
+        --scrollbar-thumb: rgb(0 0 0 / 0.22);
+        --scrollbar-thumb-hover: rgb(0 0 0 / 0.4);
+        scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+
+    html.dark {
+        --scrollbar-thumb: rgb(255 255 255 / 0.2);
+        --scrollbar-thumb-hover: rgb(255 255 255 / 0.36);
+    }
+
+    /* scrollbar-width does not inherit, so it has to be declared on every element. */
+    * {
+        scrollbar-width: thin;
+    }
+
+    /* Fallback for WebKit versions without scrollbar-width/scrollbar-color. Browsers that
+       support the standard properties above ignore these rules. */
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background-color: var(--scrollbar-thumb);
+        background-clip: padding-box;
+        border: 2px solid transparent;
+        border-radius: var(--radius-circle);
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background-color: var(--scrollbar-thumb-hover);
+    }
+}
+
+@layer utilities {
+    .rounded-circle {
+        border-radius: var(--radius-circle);
+    }
+
+    /* Custom Blue-Dark Theme for MDEditor - moved to utilities for higher precedence */
+    .wmde-markdown-var[data-color-mode*="dark"],
+    .wmde-markdown[data-color-mode*="dark"],
+    [data-color-mode*="dark"] .wmde-markdown,
+    [data-color-mode*="dark"] .wmde-markdown-var,
+    div[data-color-mode*="dark"] .wmde-markdown-var,
+    div[data-color-mode*="dark"] .wmde-markdown {
+        /* Base canvas and text colors */
+        --color-canvas-default: #1e293b !important;
+        /* slate-800 - main background */
+        --color-canvas-subtle: #334155 !important;
+        /* slate-700 - subtle background */
+        --color-fg-default: #f1f5f9 !important;
+        /* slate-100 - primary text */
+        --color-fg-muted: #94a3b8 !important;
+        /* slate-400 - muted text */
+        --color-fg-subtle: #64748b !important;
+        /* slate-500 - subtle text */
+
+        /* Borders */
+        --color-border-default: #475569 !important;
+        /* slate-600 - borders */
+        --color-border-muted: #334155 !important;
+        /* slate-700 - muted borders */
+
+        /* Only the editor's highlighting of its own text still reads these: punctuation, links and code, functions in
+           code blocks, and headings. Code in rendered Markdown takes the syntax tokens (below). */
+        --color-prettylights-syntax-comment: #94a3b8 !important;
+        --color-prettylights-syntax-constant: #60a5fa !important;
+        --color-prettylights-syntax-entity: #a855f7 !important;
+        --color-prettylights-syntax-markup-bold: #f1f5f9 !important;
+
+        /* Accent colors */
+        --color-accent-fg: #3b82f6 !important;
+        --color-accent-emphasis: #2563eb !important;
+    }
+
+    /* Task views, documents, decisions and answers share Markdown colors. The data-color-mode
+       selector outranks the library theme above. */
+    .task-markdown[data-color-mode] .wmde-markdown {
+        --color-canvas-default: var(--color-surface) !important;
+        --color-canvas-subtle: var(--color-surface-2) !important;
+        --color-fg-default: var(--color-ink) !important;
+        --color-fg-muted: var(--color-ink-2) !important;
+        --color-fg-subtle: var(--color-ink-3) !important;
+        --color-border-default: var(--color-line) !important;
+        --color-border-muted: var(--color-line-soft) !important;
+        --color-neutral-muted: var(--color-surface-2) !important;
+        --color-accent-fg: var(--color-accent-text) !important;
+        --color-accent-emphasis: var(--color-accent-strong) !important;
+    }
+
+    /* The reading column's type: 14px text, as the sections around it, and headings that stay below the task's title.
+       !important, as above: the library's stylesheet is not in a layer, so it outranks these rules otherwise. */
+    .task-markdown[data-color-mode] .wmde-markdown {
+        font-size: var(--markdown-body-size, 14px) !important;
+        line-height: var(--markdown-line-height, 1.6) !important;
+    }
+
+    .task-markdown[data-color-mode] .wmde-markdown :is(h1, h2) {
+        font-size: var(--markdown-heading-size, 1.25em) !important;
+    }
+
+    .task-markdown[data-color-mode] .wmde-markdown :is(h3, h4, h5, h6) {
+        font-size: var(--markdown-subheading-size, 1.05em) !important;
+    }
+
+    /* The reading measure: a line of prose stops at 72 characters, counted in its own 14px text. */
+    .task-markdown[data-color-mode] .wmde-markdown :is(p, li) {
+        max-width: 72ch;
+    }
+
+    /* Code blocks in rendered Markdown take the file viewer's syntax colors (TOKEN_CLASS in TaskFileViewer.tsx)
+       instead of the library's: keywords, strings, numbers and comments are colored, every other kind of token keeps
+       the text color, and no token is bold. YAML and TOML field names count as keywords, as the viewer colors YAML
+       fields. !important, as above: the library's token rules are not in a layer. */
+    .wmde-markdown .token {
+        color: inherit !important;
+        font-weight: inherit !important;
+    }
+
+    .wmde-markdown .token:is(.keyword, .boolean, .rule, .key) {
+        color: var(--color-syntax-keyword) !important;
+    }
+
+    .wmde-markdown .token:is(.string, .char, .attr-value) {
+        color: var(--color-syntax-string) !important;
+    }
+
+    .wmde-markdown .token.number {
+        color: var(--color-syntax-number) !important;
+    }
+
+    .wmde-markdown .token:is(.comment, .prolog, .doctype, .cdata) {
+        color: var(--color-ink-3) !important;
+        font-style: italic;
+    }
+
+    /* A diff's added and removed lines, without the library's line backgrounds. */
+    .wmde-markdown .token.inserted {
+        color: var(--color-syntax-string) !important;
+        background-color: transparent !important;
+    }
+
+    .wmde-markdown .token.deleted {
+        color: var(--color-blocked) !important;
+        background-color: transparent !important;
+    }
+}
+
+/* Document and decision reading pages. Keep these outside the Tailwind layers so they can
+   override the Markdown library's unlayered rules without changing other previews. */
+.record-title {
+    color: var(--color-ink);
+    font: 600 26px/1.2 var(--font-sans);
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.record-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-ink-3);
+    font: 400 12px/1 var(--font-mono);
+}
+
+/* MarkdownPreview renders the actual document blocks inside wmde-markdown-color. */
+.record-markdown {
+    --markdown-body-size: 14.5px;
+    --markdown-line-height: 1.65;
+    --markdown-heading-size: 17px;
+    --markdown-subheading-size: 14.5px;
+}
+
+.record-markdown .wmde-markdown-color {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.record-markdown .wmde-markdown-color > * {
+    margin-block: 0;
+}
+
+.record-markdown[data-color-mode] .wmde-markdown :is(p, li) {
+    max-width: 70ch;
+}
+
+/* A section heading of a record: an h2 of its Markdown while it is read, and a section name above its editor while a
+   decision is edited (record-section-heading), so the sections look the same in both modes. */
+.record-markdown .wmde-markdown h2,
+.record-section-heading {
+    margin: 10px 0 0;
+    padding: 20px 0 0;
+    border-top: 1px solid var(--color-line-soft);
+    border-bottom: 0;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+}
+
+/* Outside the Markdown, which sizes and colors its headings itself (--markdown-heading-size above). */
+.record-section-heading {
+    color: var(--color-ink);
+    font-size: 17px;
+}
+
+.record-markdown .wmde-markdown h3 {
+    margin: 4px 0 0;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.record-markdown .wmde-markdown :is(ul, ol) {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding-inline-start: 20px;
+}
+
+.record-markdown .wmde-markdown li + li {
+    margin-block-start: 0;
+}
+
+.record-markdown .wmde-markdown :is(h1, h2, h3, h4, h5, h6) {
+    scroll-margin-block-start: 16px;
+}
+
+.record-markdown .wmde-markdown code:not(pre code) {
+    padding: 1.5px 5px;
+    border-radius: 4px;
+    background: var(--color-surface-2);
+    font: 500 .88em/1.4 var(--font-mono);
+}
+
+.record-markdown .wmde-markdown pre {
+    padding: 12px 14px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-surface-2);
+    font: 400 12.5px/1.6 var(--font-mono);
+    overflow-x: auto;
+}
+
+/* Prism highlights the inner code element. The frame and its padding belong to pre. */
+.record-markdown .wmde-markdown pre > code {
+    padding: 0;
+    background: transparent;
+    font: inherit;
+}
+
+.record-markdown[data-color-mode] .wmde-markdown .markdown-alert {
+    margin-block: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-surface-2);
+    color: var(--color-ink);
+}
+
+.record-markdown .wmde-markdown .markdown-alert code:not(pre code) {
+    background: var(--color-surface);
+}
+
+.record-markdown .markdown-alert { --callout-caption: var(--color-accent-text); }
+.record-markdown .markdown-alert-important { --callout-caption: var(--color-ink); }
+.record-markdown .markdown-alert-warning { --callout-caption: var(--color-you); }
+.record-markdown .markdown-alert-caution { --callout-caption: var(--color-blocked); }
+
+.record-markdown[data-color-mode] .wmde-markdown .markdown-alert .markdown-alert-title {
+    margin: 0 0 6px;
+    color: var(--callout-caption);
+    font: 500 11px/1.2 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.record-markdown .markdown-alert-title svg {
+    display: none;
+}
+
+.record-markdown .wmde-markdown table {
+    display: block;
+}
+
+.record-markdown .wmde-markdown table,
+.record-markdown .mermaid {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+@layer components {
+    /* Shared page shell. Pages fill the content area next to the side navigation
+       instead of being centred inside a viewport-sized max width, which left a wide
+       empty gutter whenever the side navigation was collapsed. */
+    .page-shell {
+        width: 100%;
+        padding: 1.5rem 1rem;
+    }
+
+    /* Custom styles that can't be done with Tailwind utilities */
+    /* Line clamp utilities for text truncation */
+    .line-clamp-2 {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .line-clamp-3 {
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    /* Hide scrollbar for chip input */
+    .scrollbar-hide {
+        -ms-overflow-style: none;
+        /* IE and Edge */
+        scrollbar-width: none;
+        /* Firefox */
+    }
+
+    .scrollbar-hide::-webkit-scrollbar {
+        display: none;
+        /* Chrome, Safari and Opera */
+    }
+
+    /* Health check notification animations */
+    @keyframes slide-in-right {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+
+    @keyframes slide-in-down {
+        from {
+            transform: translateY(-100%);
+            opacity: 0;
+        }
+
+        to {
+            transform: translateY(0);
+            opacity: 1;
+        }
+    }
+
+    .animate-slide-in-right {
+        animation: slide-in-right 0.3s ease-out;
+    }
+
+    .animate-slide-in-down {
+        animation: slide-in-down 0.3s ease-out;
+    }
+
+    /* Branch indexing indicator: hairline segment sweeping along the top edge of the page */
+    @keyframes indexing-sweep {
+        from {
+            transform: translateX(-100%);
+        }
+
+        to {
+            transform: translateX(250%);
+        }
+    }
+
+    .animate-indexing-sweep {
+        animation: indexing-sweep 1.4s ease-in-out infinite;
+    }
+
+    /* Avoid forcing internal editor heights; use component props instead */
+
+    /* The Markdown preview brings its own font stack; use the app's typeface instead. */
+    .wmde-markdown {
+        font-family: var(--font-sans) !important;
+    }
+
+    /* The feature setting is repeated here because the library's font shorthand on kbd resets it, and the
+       mono defaults of pre and code do not cover tt. */
+    .wmde-markdown code,
+    .wmde-markdown kbd,
+    .wmde-markdown pre,
+    .wmde-markdown samp,
+    .wmde-markdown tt {
+        font-family: var(--font-mono) !important;
+        font-feature-settings: var(--font-mono--font-feature-settings) !important;
+    }
+
+    /* Fix for long content in markdown preview - scope to preview containers only */
+    .wmde-markdown pre,
+    .wmde-markdown .wmde-markdown pre {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        overflow-x: auto !important;
+        max-width: 100% !important;
+    }
+
+    /* Ensure code blocks don't overflow in preview */
+    .wmde-markdown pre code,
+    .wmde-markdown code.code-highlight {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+        display: block !important;
+        max-width: 100% !important;
+    }
+
+    /* Ensure the markdown container itself doesn't overflow */
+    .wmde-markdown,
+    .wmde-markdown-color {
+        max-width: 100% !important;
+        overflow-x: hidden !important;
+    }
+
+    /* Restore list styles inside markdown preview (Tailwind preflight resets list-style) */
+    .wmde-markdown ul {
+        list-style: disc !important;
+    }
+    .wmde-markdown ol {
+        list-style: decimal !important;
+    }
+    /* Record readers define their own list spacing above. Other Markdown previews keep this layout. */
+    .wmde-markdown:not(.record-markdown *) :is(ul, ol) {
+        padding-left: 1.5rem !important;
+        margin: 0 0 1rem !important;
+    }
+    .wmde-markdown:not(.record-markdown *) li {
+        margin: 0.25rem 0 !important;
+    }
+    .wmde-markdown ul ul {
+        list-style: circle !important;
+    }
+    .wmde-markdown ul ul ul {
+        list-style: square !important;
+    }
+
+    /* Fix for inline code that might be too long */
+    .wmde-markdown code {
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+    }
+
+    /* Ensure code lines wrap properly */
+    .wmde-markdown .code-line {
+        white-space: pre-wrap !important;
+        word-break: break-word !important;
+        overflow-wrap: break-word !important;
+    }
+
+    /* CodeMirror 6 Markdown Editor surface and toolbar controls */
+    .jr-toolbar-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        height: 28px;
+        min-width: 28px;
+        padding: 0 6px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--color-ink-2);
+        transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .jr-toolbar-btn:hover:not(:disabled),
+    .jr-toolbar-btn[aria-expanded="true"] {
+        background-color: var(--color-hover);
+        color: var(--color-ink);
+    }
+
+    .bl-cm-host .cm-editor {
+        height: 100%;
+        background-color: var(--color-surface);
+        color: var(--color-ink);
+        font-family: var(--font-sans);
+        font-size: 14.25px;
+    }
+
+    .bl-cm-host .cm-editor.cm-focused {
+        outline: none;
+    }
+
+    .bl-cm-host .cm-scroller {
+        overflow: auto;
+        font-family: inherit;
+        line-height: 1.6;
+    }
+
+    .bl-cm-host .cm-content {
+        padding: 12px 0;
+        /* CodeMirror sets a black caret outside the cascade layers. */
+        caret-color: var(--color-ink) !important;
+    }
+
+    .bl-cm-host .cm-line {
+        padding: 1px 14px;
+    }
+
+    .bl-cm-host .cm-cursor,
+    .bl-cm-host .cm-dropCursor {
+        border-left-color: var(--color-ink);
+    }
+
+    .bl-cm-host .cm-selectionBackground,
+    .bl-cm-host .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+        background-color: rgba(0, 138, 147, 0.18) !important;
+    }
+
+    .bl-cm-host .cm-placeholder {
+        color: var(--color-ink-3);
+    }
+
+    /* Constant zero-shift heading and block scales inside Write mode */
+    .bl-cm-host .cm-line.cm-md-h1 {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.35;
+        letter-spacing: -0.015em;
+        padding-top: 5px;
+        padding-bottom: 2px;
+    }
+
+    .bl-cm-host .cm-line.cm-md-h2 {
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1.4;
+        letter-spacing: -0.01em;
+        padding-top: 4px;
+    }
+
+    .bl-cm-host .cm-line.cm-md-h3 {
+        font-size: 15.5px;
+        font-weight: 600;
+        line-height: 1.45;
+        padding-top: 2px;
+    }
+
+    .bl-cm-host .cm-line.cm-md-h4 {
+        font-size: 14.25px;
+        font-weight: 600;
+    }
+
+    .bl-cm-host .cm-line.cm-md-h5 {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--color-ink-2);
+    }
+
+    .bl-cm-host .cm-line.cm-md-h6 {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--color-ink-3);
+    }
+
+    .bl-cm-host .cm-line.cm-md-code-line {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background-color: var(--color-surface-2);
+    }
+
+    .bl-cm-host .cm-line.cm-md-table-line {
+        font-family: var(--font-mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--color-ink-2);
+    }
+
+    .bl-cm-host .cm-line.cm-md-quote-line {
+        background-color: var(--color-surface-2);
+        box-shadow: inset 3px 0 0 var(--color-accent-strong);
+    }
+
+    .bl-cm-host .cm-md-inline-code {
+        font-family: var(--font-mono);
+        background-color: var(--color-surface-2);
+        border-radius: 3px;
+    }
+
+    .bl-cm-host .cm-md-url {
+        color: var(--color-accent-text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+
+    .bl-cm-host .cm-md-punct {
+        color: var(--color-ink-3);
+        opacity: 0.65;
+        font-weight: 400;
+    }
+
+    .bl-cm-host .cm-record-link {
+        color: var(--color-accent-text);
+        text-decoration: underline;
+        text-decoration-thickness: 1.25px;
+        text-underline-offset: 3px;
+        font-weight: 500;
+        cursor: pointer;
+    }
+
+    .bl-cm-host .cm-record-link:hover {
+        background-color: rgba(0, 192, 201, 0.12);
+        border-radius: 3px;
+    }
+}

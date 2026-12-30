@@ -1,0 +1,196 @@
+// The worker against the real backlog command, on boards made in a temporary folder. Without the command these tests fail.
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, assert, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
+import { findBacklog, parseConfig } from './cli'
+import { moveEdits, reorderEdits } from './order'
+import type { Answer, Board, Card } from './protocol'
+import * as main from './worker'
+
+const command = await findBacklog()
+const made: string[] = []
+let worker: TestWorker | undefined
+afterEach(async () => {
+  await worker?.deactivate()
+  worker = undefined
+  for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true })
+})
+
+const backlog = (folder: string, ...args: string[]) => execFileSync(command, args, { cwd: folder, encoding: 'utf8', stdio: 'pipe' })
+
+function project(folder: string, prefix: string, titles: string[]): void {
+  mkdirSync(folder, { recursive: true })
+  backlog(folder, 'init', prefix, '--defaults', '--task-prefix', prefix, '--no-agent-instructions', '--no-git')
+  for (const title of titles) backlog(folder, 'task', 'create', title)
+}
+function temporary(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'backlog-board-'))
+  made.push(folder)
+  return folder
+}
+async function start(folder: string, options: Parameters<typeof mockHost>[0] = {}): Promise<TestWorker> {
+  worker = await mountWorker(main, { host: mockHost({ settings: { folder }, ...options }) })
+  return worker
+}
+function good<T>(answer: Answer<T>): T {
+  assert.ok(answer.ok, answer.ok ? '' : answer.message)
+  return answer as T
+}
+const load = async (from: TestWorker, project?: string | null): Promise<Board> =>
+  good(await from.request('board.load', project === undefined ? {} : { project })).board
+const column = (board: Board, status: string) => board.cards.filter((card) => card.status === status).map((card) => card.title)
+
+test('reads the columns and cards of a single project', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First', 'Second'])
+  const board = await load(await start(folder))
+  assert.deepEqual(board.config.statuses, ['To Do', 'In Progress', 'Done'])
+  assert.deepEqual(column(board, 'To Do'), ['First', 'Second'])
+  assert.equal(board.project, null)
+  assert.deepEqual(worker?.refusals, [])
+})
+
+test('reads one project of a workspace at a time', async () => {
+  const folder = temporary()
+  project(folder, 'root', [])
+  project(join(folder, 'a'), 'aa', ['In a'])
+  project(join(folder, 'b'), 'bb', ['In b'])
+  backlog(folder, 'workspace', 'add', 'a', 'b')
+  const from = await start(folder)
+  const board = await load(from)
+  assert.deepEqual(board.projects.map((item) => item.id), ['a', 'b'])
+  assert.deepEqual(column(board, 'To Do'), ['In a'])
+  assert.deepEqual(column(await load(from, 'b'), 'To Do'), ['In b'])
+})
+
+test('moves a card to its place in another column', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First', 'Second', 'Third'])
+  const from = await start(folder)
+  const [first, second, third] = (await load(from)).cards
+  const move = (card: Card, ids: string[]) =>
+    from.request('task.reorder', { project: null, taskId: card.id, targetStatus: 'In Progress', orderedTaskIds: ids })
+  good(await move(first, [first.id]))
+  good(await move(second, [first.id, second.id]))
+  const { changed } = good(await move(third, [first.id, third.id, second.id]))
+  assert.equal(changed.find((card) => card.id === third.id)?.status, 'In Progress')
+  assert.deepEqual(column(await load(from), 'In Progress'), ['First', 'Third', 'Second'])
+  // The change is in the files, for everyone.
+  assert.match(backlog(folder, 'task', 'view', third.id, '--plain'), /In Progress/)
+})
+
+test('a refused move changes nothing and says why', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First'])
+  const from = await start(folder)
+  const [card] = (await load(from)).cards
+  const answer = await from.request('task.reorder', { project: null, taskId: card.id, targetStatus: 'Nowhere', orderedTaskIds: [card.id] })
+  assert.ok(!answer.ok)
+  assert.match(answer.message, /Invalid status: Nowhere/)
+  assert.deepEqual((await load(from)).cards, [card])
+
+  const gone = await from.request('task.reorder', { project: null, taskId: 'ONE-9', targetStatus: 'Done', orderedTaskIds: ['ONE-9'] })
+  assert.ok(!gone.ok && gone.code === 'not-found')
+})
+
+test('finishes a task with open checks only after a yes', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First'])
+  const from = await start(folder)
+  const [card] = (await load(from)).cards
+  backlog(folder, 'task', 'edit', card.id, '--ac', 'Works')
+  const input = { project: null, taskId: card.id, targetStatus: 'Done', orderedTaskIds: [card.id] }
+  const answer = await from.request('task.reorder', input)
+  assert.ok(!answer.ok && answer.code === 'incomplete')
+  assert.equal(answer.message, 'Unchecked acceptance criteria: 1.')
+  assert.deepEqual(column(await load(from), 'Done'), [])
+  good(await from.request('task.reorder', { ...input, force: true }))
+  assert.deepEqual(column(await load(from), 'Done'), ['First'])
+})
+
+test('moves several cards and names the ones that were refused', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First', 'Second'])
+  const from = await start(folder)
+  const [first, second] = (await load(from)).cards
+  backlog(folder, 'task', 'edit', second.id, '--ac', 'Works')
+  const answer = good(await from.request('task.move', { project: null, taskIds: [first.id, second.id], targetStatus: 'Done' }))
+  assert.deepEqual(answer.changed.map((card) => card.id), [first.id])
+  assert.deepEqual(answer.failures.map((failure) => failure.taskId), [second.id])
+  assert.equal(answer.incomplete, true)
+})
+
+test('reads a task, and never takes an ID for an option', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First'])
+  const from = await start(folder)
+  const [card] = (await load(from)).cards
+  assert.equal(good(await from.request('task.view', { project: null, id: card.id })).task.title, 'First')
+  const odd = await from.request('task.view', { project: null, id: '--help' })
+  assert.ok(!odd.ok)
+  assert.match(odd.message, /is not a task ID/)
+})
+
+test('tells the board when the command line changed a task', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First'])
+  const from = await start(folder)
+  await load(from)
+  // A new watch can still report the files that were just written.
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const before = from.posts.length
+  backlog(folder, 'task', 'create', 'Second')
+  for (let tries = 0; tries < 50 && from.posts.length === before; tries++) await new Promise((resolve) => setTimeout(resolve, 100))
+  assert.ok(from.posts.length > before)
+  assert.equal(from.posts.at(-1)?.event, 'board.changed')
+})
+
+test('says what is wrong with the folder', async () => {
+  const empty = temporary()
+  const from = await start('')
+  const none = await from.request('board.load', {})
+  assert.ok(!none.ok && none.code === 'no-folder')
+  const refused = await from.request('board.setFolder', { folder: empty })
+  assert.ok(!refused.ok && refused.code === 'bad-folder')
+  assert.deepEqual(from.host.data().settings, { folder: '' })
+})
+
+test('opens the tab in the focused workspace and keeps its file out of Git', async () => {
+  const workspace = temporary()
+  const row = { id: 'w', kind: 'folder', name: 'here', path: workspace, branch: null, hostId: 'local' }
+  const results = {
+    'workspace.readContext': { workspaceId: 'w', branch: '', displayName: 'here', terminals: [] },
+    'workspace.list': { workspaces: [row], truncated: false },
+    'editor.open': { opened: true }
+  }
+  const from = await start('', { results })
+  good(await from.request('board.open'))
+  good(await from.request('board.open'))
+  assert.deepEqual(from.host.callsOf('editor.open')[0], { workspaceId: 'w', path: '.backlog-board/Backlog board' })
+  assert.ok(existsSync(join(workspace, '.backlog-board/Backlog board')))
+  assert.match(readFileSync(join(workspace, '.backlog-board/.gitignore'), 'utf8'), /^\*$/m)
+  assert.deepEqual(from.refusals, [])
+})
+
+test('places cards as Backlog.md does', () => {
+  const card = (id: string, ordinal?: number, status = 'A'): Card => ({ id, title: id, status, ordinal })
+  const cards = [card('1', 1000), card('2', 2000), card('3', 3000, 'B')]
+  assert.deepEqual(reorderEdits(cards, '3', 'A', ['1', '3', '2']), [{ id: '3', ordinal: 1500, status: 'A' }])
+  // No room between the neighbours: the column is numbered again, the moved card first.
+  const tight = [card('1', 1), card('2', 1), card('3', 5, 'B')]
+  assert.deepEqual(reorderEdits(tight, '3', 'A', ['1', '3', '2']), [
+    { id: '3', ordinal: 2000, status: 'A' },
+    { id: '1', ordinal: 1000 },
+    { id: '2', ordinal: 3000 }
+  ])
+  assert.deepEqual(moveEdits(cards, ['3'], 'A'), [{ id: '3', status: 'A', ordinal: 3000 }])
+})
+
+test('reads the config lines', () => {
+  const config = parseConfig('Configuration:\n  projectName: Demo\n  statuses: [To Do, Done]\n  hideEmptyColumns: (not set)\n  taskPrefix: X (read-only)\n')
+  assert.deepEqual(config.statuses, ['To Do', 'Done'])
+  assert.equal(config.taskPrefix, 'X')
+  assert.equal(config.hideEmptyColumns, false)
+})

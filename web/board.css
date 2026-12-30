@@ -1,0 +1,3 @@
+/* The frame is the whole page: the board scrolls inside it, never the frame itself. */
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--color-paper); color: var(--color-ink); }

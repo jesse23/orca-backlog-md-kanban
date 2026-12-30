@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "id": "backlog-board",
+  "name": "Backlog board",
+  "version": "0.1.0",
+  "description": "Backlog.md's own kanban board in an Orca tab, without a server: it reads and moves tasks through the backlog command.",
+  "author": { "name": "jesse23" },
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.291" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      { "id": "open", "title": "Backlog board", "icon": "layers", "entry": "src/panel.tsx", "ui": "components" }
+    ],
+    "customEditors": [
+      { "id": "board", "title": "Backlog board", "filenames": ["Backlog board"], "entry": "board/index.html", "frame": "isolated" }
+    ],
+    "commands": [{ "id": "open", "title": "Backlog board: Open", "when": "workspace" }],
+    "settings": [
+      {
+        "key": "folder",
+        "title": "Board folder",
+        "description": "A Backlog.md workspace or a single project: a full path, or one that starts with ~/.",
+        "type": "string",
+        "default": "",
+        "placeholder": "~/board"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "settings:own" }, { "kind": "workspace:read" }, { "kind": "workspace:write" }]
+}

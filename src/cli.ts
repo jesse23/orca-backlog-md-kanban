@@ -1,0 +1,166 @@
+// The only module that knows the backlog command: where it is, how to run it, and what its output means.
+import { execFile } from 'node:child_process'
+import { constants } from 'node:fs'
+import { access, realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
+import type { BoardConfig, Card, Failure, Project, TaskView } from './protocol'
+
+const TIMEOUT_MS = 20_000
+const MAX_OUTPUT = 32 * 1024 * 1024
+const SCHEMA = 3
+
+/** A failure the person can read; the worker answers it as it is. */
+export class BoardError extends Error {
+  constructor(readonly code: Failure['code'], message: string) {
+    super(message)
+  }
+}
+
+/** An app started from the Dock has a short PATH, so the usual install folders are tried as well. */
+const FOLDERS = [
+  join(homedir(), '.bun/bin'),
+  '/opt/homebrew/bin',
+  '/usr/local/bin',
+  join(homedir(), '.local/bin'),
+  join(homedir(), '.npm-global/bin')
+]
+const NAME = process.platform === 'win32' ? 'backlog.exe' : 'backlog'
+const runs = (path: string) => access(path, constants.X_OK).then(() => true, () => false)
+
+export async function findBacklog(path = process.env.PATH ?? '', folders = FOLDERS): Promise<string> {
+  for (const folder of [...path.split(delimiter), ...folders]) {
+    const found = folder && join(folder, NAME)
+    if (!found || !(await runs(found))) continue
+    // The npm package is a Node script that starts the program beside it. Starting that directly needs no Node on the PATH.
+    const packages = dirname(dirname(await realpath(found)))
+    const platform = process.platform === 'win32' ? 'windows' : process.platform
+    const program = join(packages, `backlog.md-${platform}-${process.arch}`, NAME)
+    return (await runs(program)) ? program : found
+  }
+  throw new BoardError('no-backlog', 'The backlog command was not found. Install Backlog.md 2.1 or newer, then try again.')
+}
+
+/** Runs backlog in `folder` with an argument list, never through a shell. */
+export function run(command: string, folder: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const options = { cwd: folder, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT, env: { ...process.env, NO_COLOR: '1' } }
+    execFile(command, args, options, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout)
+      if (error.killed) return reject(new BoardError('failed', 'Backlog.md did not answer in time.'))
+      const said = stderr.replace(/^No changes were applied\.$/m, '').trim()
+      if (/use --force to finish anyway/.test(said)) {
+        return reject(new BoardError('incomplete', said.replace(/ Check them with .*$/s, '')))
+      }
+      if (/No Backlog\.md project found/.test(said)) return reject(new BoardError('bad-folder', `There is no Backlog.md board in ${folder}.`))
+      reject(new BoardError(/ not found\b/.test(said) ? 'not-found' : 'failed', said || error.message))
+    })
+  })
+}
+
+async function readJson(command: string, folder: string, args: string[]): Promise<any> {
+  const text = await run(command, folder, [...args, '--json'])
+  let answer: any
+  try {
+    answer = JSON.parse(text)
+  } catch {
+    throw new BoardError('old-backlog', 'This version of Backlog.md does not answer in JSON. Update it to 2.1 or newer.')
+  }
+  if (answer?.schemaVersion !== SCHEMA) {
+    throw new BoardError('old-backlog', `This plugin reads version ${SCHEMA} of Backlog.md's JSON, and this one writes ${answer?.schemaVersion}.`)
+  }
+  return answer
+}
+
+/** `--project=<key>`: with `=`, a key that starts with a dash is never read as an option. */
+const scope = (project: string | null) => (project === null ? [] : [`--project=${project}`])
+
+export type WorkspaceProject = Project & { path: string; statuses: string[] }
+
+/** The projects of a workspace, or none for a folder that is a single project. */
+export async function listProjects(command: string, folder: string): Promise<WorkspaceProject[]> {
+  const { projects } = await readJson(command, folder, ['workspace', 'list'])
+  const total = (item: any) => Object.values<number>(item.statusCounts ?? {}).reduce((sum, count) => sum + count, 0)
+  return projects
+    // The workspace folder itself is a project too. It is only offered when it has tasks of its own.
+    .filter((item: any) => item.hasOwnRecords && (item.id !== '.' || projects.length === 1 || total(item) > 0))
+    .map((item: any) => ({
+      id: item.id,
+      name: item.name ?? item.id,
+      openTasks: item.openTasks ?? 0,
+      path: item.path,
+      statuses: Object.keys(item.statusCounts ?? {})
+    }))
+}
+
+/** `config list` has no JSON: lines such as `statuses: [To Do, Done]`. */
+export function parseConfig(text: string): BoardConfig {
+  const values = new Map([...text.matchAll(/^ {2}(\w+): (.*)$/gm)].map(([, key, value]) => [key, value.trim()]))
+  const list = (key: string) => (values.get(key) ?? '').replace(/^\[|\]$/g, '').split(', ').filter(Boolean)
+  return {
+    projectName: values.get('projectName') ?? '',
+    taskPrefix: (values.get('taskPrefix') ?? 'task').replace(/ \(read-only\)$/, ''),
+    statuses: list('statuses'),
+    priorities: list('priorities'),
+    types: list('types'),
+    dateFormat: values.get('dateFormat') ?? 'yyyy-mm-dd',
+    hideEmptyColumns: values.get('hideEmptyColumns') === 'true'
+  }
+}
+
+export const readConfig = async (command: string, folder: string, project: string | null): Promise<BoardConfig> =>
+  parseConfig(await run(command, folder, [...scope(project), 'config', 'list']))
+
+const some = <T>(list: T[] | undefined) => (list?.length ? list : undefined)
+
+/** Leaves out what is empty: an answer to the board may hold 10,000 objects and 1 MiB. */
+export function toCard(task: any): Card {
+  const card: Card = {
+    id: task.id,
+    title: task.title,
+    status: task.status,
+    type: task.type ?? undefined,
+    priority: task.priority ?? undefined,
+    assignees: some(task.assignees),
+    labels: some(task.labels),
+    milestone: task.milestone ?? undefined,
+    parentTaskId: task.parentTaskId ?? undefined,
+    criteria: task.acceptanceCriteriaCount ? { checked: task.acceptanceCriteriaCompleted, total: task.acceptanceCriteriaCount } : undefined,
+    dependencies: some(task.dependencies),
+    ordinal: task.ordinal ?? undefined,
+    createdAt: task.createdAt ?? undefined,
+    updatedAt: task.updatedAt ?? undefined,
+    dueDate: task.dueDate ?? undefined,
+    isReady: task.isReady || undefined,
+    isBlocked: task.isBlocked || undefined,
+    openQuestions: task.openQuestionCount || undefined
+  }
+  return JSON.parse(JSON.stringify(card))
+}
+
+export async function listCards(command: string, folder: string, project: string | null): Promise<Card[]> {
+  const { tasks } = await readJson(command, folder, [...scope(project), 'task', 'list'])
+  // A parent project also lists the tasks of the projects below it; its own board has only its own.
+  return tasks.filter((task: any) => task.project === undefined || project === null || task.project === project).map(toCard)
+}
+
+const TASK_ID = /^[\w.-]+$/
+/** Task IDs come from the board tab and stand alone among the arguments, so they must not look like an option. */
+function checked(id: string): string {
+  if (!TASK_ID.test(id) || id.startsWith('-')) throw new BoardError('failed', `${id} is not a task ID.`)
+  return id
+}
+
+export async function viewTask(command: string, folder: string, project: string | null, id: string): Promise<TaskView> {
+  return (await readJson(command, folder, [...scope(project), 'task', 'view', checked(id)])).task
+}
+
+export type Edit = { id: string; status?: string; ordinal?: number }
+
+export async function editTask(command: string, folder: string, project: string | null, edit: Edit, force = false): Promise<void> {
+  const args = [...scope(project), 'task', 'edit', checked(edit.id)]
+  if (edit.status !== undefined) args.push(`--status=${edit.status}`)
+  if (edit.ordinal !== undefined) args.push(`--ordinal=${edit.ordinal}`)
+  if (force) args.push('--force')
+  await run(command, folder, args)
+}
