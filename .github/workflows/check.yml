@@ -1,0 +1,64 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BUN: 1.5.0
+      BACKLOG: 2.1.1
+      ORCA: 1.4.328
+      # Of orca-server-linux-x64.tar.gz in that release of stablyai/orca. Change it together with the version.
+      ORCA_SHA256: 44e69c82941aac93f6ccbf0424425af09b1ed18eddeb22a29a41be8edfbd159a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun and Backlog.md
+        run: npm install -g "bun@$BUN" "backlog.md@$BACKLOG"
+
+      # Orca's command brings the plugin types and the test runner; there is no package for them.
+      - name: Install Orca's command
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/orca.tar.gz" "https://github.com/stablyai/orca/releases/download/v$ORCA/orca-server-linux-x64.tar.gz"
+          echo "$ORCA_SHA256  $RUNNER_TEMP/orca.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/orca"
+          tar -xzf "$RUNNER_TEMP/orca.tar.gz" -C "$RUNNER_TEMP/orca" --strip-components=1
+          echo "$RUNNER_TEMP/orca/bin" >> "$GITHUB_PATH"
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: SPEC scenarios and links
+        run: bun run check
+
+      - name: Types
+        run: |
+          orca-ide plugin types .
+          bun run types
+
+      - name: The committed build is up to date
+        run: |
+          bun run build
+          git status --short
+          test -z "$(git status --porcelain)"
+
+      - name: What Orca wants from a plugin
+        run: |
+          orca-ide plugin validate .
+          orca-ide plugin check .
+
+      - name: Tests
+        run: orca-ide plugin test .

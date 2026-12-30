@@ -73,6 +73,8 @@ Orca opens a tab only for a file. So the command makes an empty one, `.backlog-m
 
 ## Development
 
+[AGENTS.md](AGENTS.md) says how to work here and [harness/](harness/README.md) what the plugin does and why, for people and agents alike.
+
 Orca loads `src/` as it is and the board from `board/`, which is built from `web/` and `vendor/backlog` and committed.
 
 | Command | What it does |
