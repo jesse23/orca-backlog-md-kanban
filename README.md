@@ -6,6 +6,7 @@
 - For more room, press **Open in a tab** there, or run **Backlog board: Open** from the command palette.
 - Set **Board folder** in Settings, under Plugins, or in the board itself the first time: a Backlog.md workspace or a single project. A workspace with several projects has a list to pick one from.
 - Drag a card to another column or place. Select several with Cmd or Shift and drag them together. Click a card to read it; the cross or Escape leads back to the board.
+- The palette button in the header switches between Backlog.md's own colors and Orca's theme, for the panel and the tab. It is also the **Colors** setting.
 - Changes made by the command line or an agent appear by themselves.
 
 Orca opens a tab only for a file, so the board hangs on `.backlog-board/Backlog board` in the workspace you open it from. The side panel needs no file. It is empty, a `.gitignore` beside it keeps the folder out of Git, and you can delete it.
@@ -23,4 +24,4 @@ Orca loads `src/` as it is and the board from `board/`, which is built and commi
 | `bun run vendor <checkout>` | Copies the used files of a Backlog.md checkout to `vendor/backlog` |
 | `orca plugin test .` | Tests the worker against the real `backlog` command, in temporary folders |
 
-`web/swaps` holds what replaces parts of Backlog.md: its HTTP client, access, theme and workspace contexts, and what a read-only task does not need.
+`web/orca-theme.css` is the one place that gives Backlog.md's color and font variables the ones Orca hands the frame. `web/swaps` holds what replaces parts of Backlog.md: its HTTP client, access, theme and workspace contexts, and what a read-only task does not need.

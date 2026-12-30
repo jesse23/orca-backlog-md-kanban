@@ -1,6 +1,7 @@
 import "./storage";
 import "@backlog/web/styles/source.css";
 import "./board.css";
+import "./orca-theme.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -9,6 +10,7 @@ import { I18nProvider } from "@backlog/web/contexts/I18nContext";
 import { isLocalePreference, matchSupportedLocale } from "@backlog/web/i18n";
 import type { Answer, Board } from "../src/protocol";
 import { BoardPage } from "./BoardPage";
+import { wearSavedColors } from "./colors";
 import { scrollColumnsWhileDragging } from "./dragScroll";
 import { ThemeProvider } from "./swaps/theme";
 import { inPanel, readView } from "./view";
@@ -39,12 +41,14 @@ scrollColumnsWhileDragging();
 const FIRST_BOARD_MS = 2500;
 
 async function start() {
+	const colors = wearSavedColors();
 	const first = await Promise.race([
 		orca.plugin.request("board.load", {}).then((answer: Answer<{ board: Board }>) => (answer.ok ? answer.board : undefined), () => undefined),
 		new Promise<undefined>((resolve) => setTimeout(resolve, FIRST_BOARD_MS)),
 	]);
 	// Orca counts the tab as loaded once it reads its document. The file is only what the tab hangs on: it stays as it is.
 	if (!inPanel) await orca.document?.get().catch(() => undefined);
+	await colors;
 	const saved = readView();
 	const locale = matchSupportedLocale(orca.locale) ?? "en";
 	createRoot(document.getElementById("root") as HTMLElement).render(

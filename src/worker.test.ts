@@ -190,6 +190,14 @@ test('showing the board in the side panel makes no tab and no folder', async () 
   assert.ok(!existsSync(join(workspace, '.backlog-board')))
 })
 
+test('the colors are a setting that changes nothing about the board', async () => {
+  const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  const colors = manifest.contributes.settings.find((item: { key: string }) => item.key === 'colors')
+  assert.equal(colors.default, 'backlog')
+  assert.deepEqual(colors.enum, ['backlog', 'orca'])
+  assert.deepEqual(manifest.capabilities.map((item: { kind: string }) => item.kind), ['settings:own', 'workspace:read', 'workspace:write'])
+})
+
 test('places cards as Backlog.md does', () => {
   const card = (id: string, ordinal?: number, status = 'A'): Card => ({ id, title: id, status, ordinal })
   const cards = [card('1', 1000), card('2', 2000), card('3', 3000, 'B')]

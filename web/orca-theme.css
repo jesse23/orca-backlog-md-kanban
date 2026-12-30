@@ -1,0 +1,56 @@
+/* Orca's theme for the board: the one place where Backlog.md's design tokens take what Orca hands the frame. Orca updates
+   its variables in place, so the board follows any theme at once. Without data-colors="orca" nothing here applies.
+
+   Themes differ too much to copy one variable to the other: some use one color for background and cards, others an accent
+   too dark to read as text. So fills are steps from the card toward the text, and colored text keeps the theme's hue but
+   gets a lightness that can be read. Orca has no amber and no syntax colors: those keep Backlog.md's hues, at the same
+   lightness. Checked at 4.5:1 for text and 3:1 for marks on every fill, over all themes in Orca and its theme plugins. */
+:root[data-colors="orca"] {
+	--text: 0.45;
+	--readable: min(l, 0.45);
+	--mark: min(l, 0.58);
+
+	--color-paper: var(--orca-background);
+	--color-surface: var(--orca-card);
+	--color-surface-2: color-mix(in oklab, var(--orca-card-foreground) 4%, var(--orca-card));
+	--color-hover: color-mix(in oklab, var(--orca-card-foreground) 6%, var(--orca-card));
+	--color-line: color-mix(in oklab, var(--orca-card-foreground) 8%, var(--orca-border));
+	--color-line-soft: var(--orca-border);
+
+	--color-ink: var(--orca-foreground);
+	--color-ink-2: color-mix(in oklab, var(--orca-foreground) 60%, var(--orca-muted-foreground));
+	--color-ink-3: color-mix(in oklab, var(--orca-foreground) 25%, var(--orca-muted-foreground));
+	--color-on-ink: var(--orca-background);
+
+	--color-accent: var(--orca-primary);
+	--color-accent-strong: oklch(from var(--orca-primary) var(--mark) c h);
+	--color-accent-text: oklch(from var(--orca-primary) var(--readable) c h);
+	--color-blocked: oklch(from var(--orca-destructive) var(--readable) c h);
+	--color-blocked-bg: color-mix(in oklab, var(--orca-destructive) 12%, var(--orca-card));
+	--color-you: oklch(var(--text) 0.11 72);
+	--color-you-bg: color-mix(in oklab, var(--color-you) 12%, var(--orca-card));
+
+	--color-syntax-keyword: oklch(var(--text) 0.12 260);
+	--color-syntax-string: oklch(var(--text) 0.1 158);
+	--color-syntax-number: oklch(var(--text) 0.12 45);
+
+	--font-sans: var(--orca-font-sans);
+	--font-mono: var(--orca-font-mono);
+}
+:root[data-colors="orca"].dark {
+	--text: 0.84;
+	--readable: max(l, 0.84);
+	--mark: max(l, 0.68);
+}
+
+/* The titles and bars of callouts such as [!WARNING], which the Markdown library colors by itself. */
+:root[data-colors="orca"] .wmde-markdown {
+	--color-attention-fg: var(--color-you) !important;
+	--color-attention-emphasis: var(--color-you) !important;
+	--color-danger-fg: var(--color-blocked) !important;
+	--color-danger-emphasis: var(--color-blocked) !important;
+	--color-success-fg: var(--color-syntax-string) !important;
+	--color-success-emphasis: var(--color-syntax-string) !important;
+	--color-done-fg: var(--color-accent-text) !important;
+	--color-done-emphasis: var(--color-accent-strong) !important;
+}
