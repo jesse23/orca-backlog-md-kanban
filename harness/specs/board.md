@@ -57,7 +57,8 @@ Backlog.md's own, in Orca's side panel or in a tab.
 
 - **S18** A state takes its color from its place in the workflow, whatever it is called: none for the first, green for the last.
   Test: `colors states by their place, whatever they are called`
-- **S19** Priorities have a color by the bars they fill: red, orange and blue from high to low. On finished cards they are plain.
+- **S19** Priorities have a color by the bars they fill: a soft red, yellow and blue from high to low, with medium
+  lighter than high. On finished cards they are plain.
   By hand: compare cards of each priority in a middle column with those in the last column.
 - **S20** The board follows Orca's theme at once.
   By hand: change Orca's theme with the board open, to a dark and a light one.

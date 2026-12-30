@@ -8,7 +8,7 @@ Backlog.md has a look of its own, light and dark. Beside Orca's themes it looked
 
 ## Decision
 
-The board always wears Orca's theme. `web/orca-theme.css` is the one place where the colors come from. States have a color by their place in the workflow, not by their name: none for the first, green for the last, and others between. Only the state's icon and its piece of the progress bar are colored. The bars of a priority are red, orange or a soft blue, each a step away from the hues of the states.
+The board always wears Orca's theme. `web/orca-theme.css` is the one place where the colors come from. States have a color by their place in the workflow, not by their name: none for the first, green for the last, and others between. Only the state's icon and its piece of the progress bar are colored. The bars of a priority are a soft red, yellow or blue. Medium is lighter than high too, as the bars are small; that matters more than the distance of medium to the amber of a state, whose icon has another shape.
 
 ## Not chosen
 

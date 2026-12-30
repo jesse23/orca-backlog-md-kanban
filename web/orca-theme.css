@@ -78,10 +78,14 @@
 /* The progress bar has a piece for each state. A state without a color is gray here, as nothing would look like a gap. */
 [data-state-part] { min-width: 3px; background-color: var(--state, color-mix(in oklab, var(--orca-foreground) 35%, var(--orca-background))); }
 
-/* Priorities, by the bars they fill, also in the way of Todo Kanso: red, orange and a soft blue. Orange and blue are a step
-   away from the amber and blue of the states. Finished cards stay plain, as their priority no longer matters. */
-[data-priority-bars="3"] { --priority: 0.17 25; }
-[data-priority-bars="2"] { --priority: 0.14 58; }
-[data-priority-bars="1"] { --priority: 0.08 235; }
-[data-priority-bars] .fill-ink-2 { fill: color-mix(in oklab, oklch(var(--state-l) var(--priority)) 92%, var(--orca-foreground)); }
+/* Priorities, by the bars they fill: a soft red, as soft as the states, then yellow and blue. The bars are small, so medium is
+   lighter than high as well as of another hue, also for people who can't tell red from green. On a light card a yellow can't be
+   bright: this one keeps 3:1. Medium may come near the amber of a state: the shapes differ. Finished cards stay plain, as their
+   priority no longer matters. */
+[data-priority-bars="3"] { --priority: color-mix(in oklab, oklch(var(--state-l) 0.17 25) 92%, var(--orca-foreground)); }
+[data-priority-bars="2"] { --priority: oklch(0.63 0.129 95); }
+[data-priority-bars="1"] { --priority: oklch(0.55 0.1 240); }
+.dark [data-priority-bars="2"] { --priority: oklch(0.91 0.18 98); }
+.dark [data-priority-bars="1"] { --priority: oklch(0.74 0.1 240); }
+[data-priority-bars] .fill-ink-2 { fill: var(--priority); }
 [data-motion-group][data-stage="done"] [data-priority-bars] .fill-ink-2 { fill: var(--color-ink-2); }
