@@ -1,4 +1,7 @@
-// Where the board runs, and what it shows again after Orca closed its page: the project, the open task and the scroll position.
+// Where the board runs, and what it shows again after Orca closed its page: the project, the open task, the
+// filter and the scroll position.
+
+import type { BoardFilter } from "./filter";
 
 /**
  * The side panel has a page of its own, panel.html, that says so. `orca.document` does not tell them apart: it is there
@@ -6,7 +9,15 @@
  */
 export const inPanel = document.documentElement.dataset.place === "panel";
 
-export type SavedView = { project?: string | null; address?: string; left?: number; tops?: Record<string, number> };
+export type SavedView = {
+	project?: string | null;
+	address?: string;
+	left?: number;
+	tops?: Record<string, number>;
+	filter?: BoardFilter;
+	/** Whether the filter panel is open beside the board. */
+	filterOpen?: boolean;
+};
 
 const KEY = "panel-view";
 let view: SavedView = {};

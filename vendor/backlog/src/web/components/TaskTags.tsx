@@ -28,7 +28,7 @@ export default function TaskTags({ task }: TaskTagsProps) {
 				</span>
 			)}
 			{shownLabels.map((label) => (
-				<span key={label} title={label} className={`${CHIP} bg-surface-2`}>
+				<span key={label} data-label={label} title={label} className={`${CHIP} bg-surface-2`}>
 					{label}
 				</span>
 			))}

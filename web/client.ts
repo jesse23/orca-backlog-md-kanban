@@ -12,6 +12,8 @@ export class BoardClient {
 	constructor(
 		private readonly project: string | null,
 		private readonly confirm: (reason: string) => Promise<boolean>,
+		/** The order of the whole column, for one that names only the cards a filter shows. */
+		private readonly wholeColumn: (status: string, shown: string[], moved: string) => string[],
 	) {}
 
 	async fetchTask(id: string): Promise<BrowserTaskDetail> {
@@ -21,7 +23,8 @@ export class BoardClient {
 	}
 
 	async reorderTask(payload: ReorderTaskPayload): Promise<{ success: boolean; task: Task; changedTasks: Task[] }> {
-		const { taskId, targetStatus, orderedTaskIds } = payload;
+		const { taskId, targetStatus } = payload;
+		const orderedTaskIds = this.wholeColumn(targetStatus, payload.orderedTaskIds, taskId);
 		const input = { project: this.project, taskId, targetStatus, orderedTaskIds };
 		const options = { timeoutMs: 110_000 };
 		let answer = await orca.plugin.request("task.reorder", input, options);

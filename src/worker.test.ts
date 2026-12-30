@@ -8,6 +8,7 @@ import { findBacklog, listCards, parseConfig } from './cli'
 import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
+import { applyFilter, countFilters, filterChoices, fitFilter, NO_FILTER, readFilter, toggle, wholeOrder } from '../web/filter'
 import { stateHue } from '../web/states'
 
 const command = await findBacklog()
@@ -261,6 +262,81 @@ test('colors states by their place, whatever they are called', () => {
   assert.equal(hues('1', '2', '3', '4', '5', '6', '7', '8', '9').at(-1), 155)
   assert.equal(stateHue('in progress ', ['Backlog', 'In Progress', 'Done']), 90)
   assert.equal(stateHue('Unknown', ['Backlog', 'Done']), null)
+})
+
+const hikes = [
+  { id: 'T-1', title: 'Map for the night', labels: ['map', 'design'], priority: 'low' },
+  { id: 'T-2', title: 'Huts on the map', labels: ['Map'], priority: 'high' },
+  { id: 'T-12', title: 'Share a hike', labels: ['sharing'] },
+  { id: 'T-20', title: 'Fix a crash', labels: [], priority: 'high' }
+]
+const kept = (filter: object) => applyFilter(hikes, { ...NO_FILTER, ...filter }).map((task) => task.id)
+
+test('filters by text, labels and priority together', () => {
+  assert.equal(applyFilter(hikes, NO_FILTER), hikes)
+  assert.deepEqual(kept({ text: ' MAP the ' }), ['T-1', 'T-2'])
+  assert.deepEqual(kept({ text: 't-2' }), ['T-2', 'T-20'])
+  assert.deepEqual(kept({ labels: ['map', 'sharing'] }), ['T-1', 'T-2', 'T-12'])
+  assert.deepEqual(kept({ priorities: ['High'] }), ['T-2', 'T-20'])
+  assert.deepEqual(kept({ labels: ['map'], priorities: ['high'] }), ['T-2'])
+  assert.deepEqual(kept({ text: 'nothing like it' }), [])
+  assert.equal(countFilters({ text: ' ', labels: ['a', 'b'], priorities: ['High'] }), 3)
+  assert.deepEqual(toggle(['Map'], 'map'), [])
+})
+
+test('offers what the cards have, and leaves out the rest', () => {
+  assert.deepEqual(filterChoices(hikes, ['High', 'Medium', 'Low']), {
+    labels: [{ value: 'map', count: 2 }, { value: 'design', count: 1 }, { value: 'sharing', count: 1 }],
+    priorities: [{ value: 'High', count: 2 }, { value: 'Low', count: 1 }]
+  })
+  assert.deepEqual(filterChoices([hikes[2]!]).priorities, [])
+})
+
+test('another project keeps only the filters that exist there', () => {
+  const filter = { text: 'hut', labels: ['map', 'sharing'], priorities: ['High', 'Low'] }
+  assert.equal(fitFilter(filter, hikes), filter)
+  assert.deepEqual(fitFilter(filter, [hikes[1]!]), { text: 'hut', labels: ['map'], priorities: ['High'] })
+  assert.deepEqual(readFilter({ text: 3, labels: ['a', null] }), { text: '', labels: ['a'], priorities: [] })
+  assert.deepEqual(readFilter(undefined), NO_FILTER)
+})
+
+test('a drop among filtered cards keeps the hidden cards in their places', () => {
+  // Shown: b, d and the moved card. Hidden: a, c, e.
+  const column = ['a', 'b', 'c', 'd', 'e']
+  assert.deepEqual(wholeOrder(column, ['b', 'x', 'd'], 'x'), ['a', 'b', 'x', 'c', 'd', 'e'])
+  assert.deepEqual(wholeOrder(column, ['x', 'b', 'd'], 'x'), ['a', 'x', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(wholeOrder(column, ['b', 'd', 'x'], 'x'), ['a', 'b', 'c', 'd', 'x', 'e'])
+  assert.deepEqual(wholeOrder(column, ['x'], 'x'), ['a', 'b', 'c', 'd', 'e', 'x'])
+  assert.deepEqual(wholeOrder(column, ['d', 'b'], 'd'), ['a', 'd', 'b', 'c', 'e'])
+  // Three shown cards sorted anew share out their own places.
+  assert.deepEqual(wholeOrder(column, ['e', 'c', 'a'], 'e'), ['e', 'b', 'c', 'd', 'a'])
+  // Without a filter nothing changes.
+  assert.deepEqual(wholeOrder(column, ['c', 'a', 'b', 'd', 'e'], 'c'), ['c', 'a', 'b', 'd', 'e'])
+})
+
+test('moves and sorts filtered cards in the files, with the hidden ones as they were', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['a', 'b', 'c', 'd', 'e', 'x'])
+  const from = await start(folder)
+  const ids = Object.fromEntries((await load(from)).cards.map((card) => [card.title, card.id])) as Record<string, string>
+  const order = async (status: string) => {
+    const cards = (await load(from)).cards.filter((card) => card.status === status)
+    return cards.sort((one, two) => (one.ordinal ?? 0) - (two.ordinal ?? 0)).map((card) => card.title).join('')
+  }
+  const drop = async (moved: string, shown: string, status: string) => {
+    const column = [...(await order(status))].map((title) => ids[title] as string)
+    const orderedTaskIds = wholeOrder(column, [...shown].map((title) => ids[title] as string), ids[moved] as string)
+    good(await from.request('task.reorder', { project: null, taskId: ids[moved] as string, targetStatus: status, orderedTaskIds }))
+  }
+  for (const title of 'abcde') await drop(title, `${await order('In Progress')}${title}`, 'In Progress')
+  assert.equal(await order('In Progress'), 'abcde')
+  await drop('x', 'bxd', 'In Progress')
+  assert.equal(await order('In Progress'), 'abxcde')
+  assert.match(cardFile(folder, ids.x as string), /^status: In Progress$/m)
+  await drop('d', 'db', 'In Progress')
+  assert.equal(await order('In Progress'), 'adbxce')
+  await drop('e', 'eca', 'In Progress')
+  assert.equal(await order('In Progress'), 'edbxca')
 })
 
 test('places cards as Backlog.md does', () => {

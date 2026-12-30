@@ -11,7 +11,7 @@ const target = resolve(root, "vendor/backlog");
 const checkout = resolve(process.argv[2] ?? "");
 
 // The board of this plugin moves tasks but does not create them, so its columns have no "add task" controls. Columns and
-// status marks say which color their state has in Orca's theme (web/states.ts).
+// status marks say which color their state has in Orca's theme (web/states.ts), and labels their name, for the filter.
 const PATCHES = [
 	{ file: "web/components/Board.tsx", from: "    onQuickCreateTask: handleQuickCreateTask,\n", to: "" },
 	{
@@ -33,6 +33,11 @@ const PATCHES = [
 		file: "web/components/BoardColumn.tsx",
 		from: "\t\t\tdata-motion-group={title}\n",
 		to: "\t\t\tdata-motion-group={title}\n\t\t\t{...stateProps(title, columnTitles)}\n",
+	},
+	{
+		file: "web/components/TaskTags.tsx",
+		from: "<span key={label} title={label} className={`${CHIP} bg-surface-2`}>",
+		to: "<span key={label} data-label={label} title={label} className={`${CHIP} bg-surface-2`}>",
 	},
 ];
 

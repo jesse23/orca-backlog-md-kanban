@@ -9,18 +9,25 @@ import type { Board } from "../src/protocol";
 interface BoardHeaderProps {
 	board: Pick<Board, "project" | "projects" | "config"> | null;
 	count: number;
+	/** How many of them a filter shows; the same as `count` without one. */
+	shown: number;
+	filtered: boolean;
 	done: number;
 	onProject: (id: string | null) => void;
-	/** What went wrong, in a row of its own below. */
+	/** The filter's button, at the end of the row. */
+	action?: ReactNode;
+	/** What opens over the board from the row. */
+	popover?: ReactNode;
+	/** The filters that are on, or what went wrong, in rows of their own below. */
 	children?: ReactNode;
 }
 
-export function BoardHeader({ board, count, done, onProject, children }: BoardHeaderProps) {
+export function BoardHeader({ board, count, shown, filtered, done, onProject, action, popover, children }: BoardHeaderProps) {
 	const { t } = useI18n();
 	const project = board?.projects.find((item) => item.id === board.project);
 	const percent = count ? Math.round((done / count) * 100) : 0;
 	return (
-		<header className="flex shrink-0 flex-col gap-1.5 border-b border-line-soft panel-gutter py-1.5">
+		<header className="relative z-20 flex shrink-0 flex-col gap-1.5 border-b border-line-soft panel-gutter py-1.5">
 			<div className="flex h-7 min-w-0 items-center gap-3">
 				{project && (
 					// The name is the only part that gives way when the panel is narrow.
@@ -48,23 +55,31 @@ export function BoardHeader({ board, count, done, onProject, children }: BoardHe
 				)}
 				<div className="flex shrink-0 items-baseline gap-2">
 					<h1 className="text-base font-semibold leading-tight tracking-tight text-ink">{t(APP_PAGES.tasks.labelKey)}</h1>
-					{board && <span className="font-mono text-[13px] font-medium text-ink-3">{count}</span>}
-				</div>
-				{count > 0 && (
-					<div
-						role="img"
-						className="ml-auto flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2"
-						aria-label={t("common.percentCompleted", { percent, done, total: count })}
-					>
-						<span className="flex h-1.5 w-24 overflow-hidden rounded-[3px] bg-line max-sm:hidden">
-							<i className="bg-accent-strong transition-all duration-300" style={{ width: `${percent}%` }} />
+					{board && (
+						<span className="font-mono text-[13px] font-medium text-ink-3" aria-live="polite">
+							{filtered ? t("common.countOfTotal", { visible: shown, total: count }) : count}
 						</span>
-						<span className="font-medium text-ink max-sm:hidden">{percent}%</span>
-						<span className="text-ink-3">{t("common.countOfTotal", { visible: done, total: count })}</span>
-					</div>
-				)}
+					)}
+				</div>
+				<div className="ml-auto flex shrink-0 items-center gap-2">
+					{count > 0 && (
+						<div
+							role="img"
+							className={`flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2 ${filtered ? "max-sm:hidden" : ""}`}
+							aria-label={t("common.percentCompleted", { percent, done, total: count })}
+						>
+							<span className="flex h-1.5 w-24 overflow-hidden rounded-[3px] bg-line max-sm:hidden">
+								<i className="bg-accent-strong transition-all duration-300" style={{ width: `${percent}%` }} />
+							</span>
+							<span className="font-medium text-ink max-sm:hidden">{percent}%</span>
+							<span className="text-ink-3">{t("common.countOfTotal", { visible: done, total: count })}</span>
+						</div>
+					)}
+					{action}
+				</div>
 			</div>
 			{children}
+			{popover}
 		</header>
 	);
 }

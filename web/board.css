@@ -10,3 +10,7 @@ body { background: var(--color-paper); color: var(--color-ink); }
 	div > [data-motion-group] { max-height: 100%; }
 	[data-motion-list] { margin: -0.25rem; min-height: 0; padding: 0.25rem; overflow: hidden auto; }
 }
+
+/* A label on a card filters the board by it. The panel has the same for the keyboard. */
+[data-motion-task] [data-label] { cursor: pointer; }
+[data-motion-task] [data-label]:hover { background: var(--color-hover); color: var(--color-ink); }

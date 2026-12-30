@@ -1,6 +1,7 @@
 // The board page of the side panel and the tab: Backlog.md's page header, board and task panel, fed by the plugin's worker.
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "@backlog/types";
+import { createTaskHierarchy } from "@backlog/utils/task-subtasks";
 import { createStatusResolver, getTerminalStatus } from "@backlog/utils/terminal-status";
 import Board from "@backlog/web/components/Board";
 import { TaskPageLayer } from "@backlog/web/components/Layout";
@@ -17,15 +18,18 @@ import { TaskIdIndexProvider } from "@backlog/web/contexts/TaskIdIndexContext";
 import { readActivePanelRecord } from "@backlog/web/lib/record-panel";
 import { readTaskRouteState, taskRouteOf } from "@backlog/web/lib/task-links";
 import { taskMotionKey } from "@backlog/web/lib/task-motion";
-import { createUnfilteredNesting } from "@backlog/web/lib/task-nesting";
+import { sortTasksForStatus } from "@backlog/web/lib/lanes";
+import type { TaskNesting } from "@backlog/web/lib/task-nesting";
 import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
 import type { Board as BoardData, Failure } from "../src/protocol";
+import { ActiveFilters, ClearFilters, FilterButton, FilterPanel } from "./BoardFilter";
 import { BoardHeader } from "./BoardHeader";
 import { BoardClient } from "./client";
+import { applyFilter, type BoardFilter, countFilters, filterChoices, fitFilter, readFilter, toggle, wholeOrder } from "./filter";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
-import { keepView, restoreScroll, type SavedView } from "./view";
+import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
 
 /** Also keeps the worker and its folder watch alive, and finds what a watch cannot see, such as other Git branches. */
 const REFRESH_MS = 60_000;
@@ -105,13 +109,55 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 	return { board, tasks, failure, version, refresh, choose, applyMoved };
 }
 
+const WIDE = "(min-width: 64rem)";
+/** Room for the filter panel beside the board. */
+function useWide() {
+	const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+	useEffect(() => {
+		const query = window.matchMedia(WIDE);
+		const change = () => setWide(query.matches);
+		query.addEventListener("change", change);
+		return () => query.removeEventListener("change", change);
+	}, []);
+	return wide;
+}
+
+/** The filter, kept with the view. Another project keeps what of it exists there. */
+function useFilter(saved: SavedView, board: BoardInfo | null, tasks: Task[]) {
+	const [filter, setState] = useState(() => readFilter(saved.filter));
+	const [open, setOpenState] = useState(() => !inPanel && saved.filterOpen === true);
+	const setFilter = useCallback((next: BoardFilter) => {
+		setState(next);
+		keepView({ filter: next });
+	}, []);
+	const setOpen = useCallback((next: boolean) => {
+		setOpenState(next);
+		keepView({ filterOpen: next });
+	}, []);
+	const fitted = useRef<string | null | undefined>(undefined);
+	useEffect(() => {
+		if (!board || !tasks.length || fitted.current === board.project) return;
+		fitted.current = board.project;
+		const next = fitFilter(filter, tasks);
+		if (next !== filter) setFilter(next);
+	}, [board, tasks, filter, setFilter]);
+	return { filter, setFilter, open, setOpen };
+}
+
 export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardData }) {
 	const { t } = useI18n();
 	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(saved.project, first);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
 	const project = board?.project ?? null;
+	/** The cards of a column in the order the board has them, those a filter hides included. */
+	const columnRef = useRef<(status: string) => string[]>(() => []);
 	const client = useMemo(
-		() => new BoardClient(project, (reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve }))),
+		() =>
+			new BoardClient(
+				project,
+				(reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve })),
+				(status, shown, moved) => wholeOrder(columnRef.current(status), shown, moved),
+			),
 		[project],
 	);
 	const answer = (yes: boolean) => {
@@ -120,7 +166,24 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 	};
 	const config = board?.config;
 	const statuses = config?.statuses ?? [];
-	const nesting = useMemo(() => createUnfilteredNesting(tasks), [tasks]);
+	const { filter, setFilter, open: filterOpen, setOpen: setFilterOpen } = useFilter(saved, board, tasks);
+	const filtered = countFilters(filter) > 0;
+	const visibleTasks = useMemo(() => applyFilter(tasks, filter), [tasks, filter]);
+	const choices = useMemo(() => filterChoices(tasks, config?.priorities), [tasks, config]);
+	const nesting = useMemo<TaskNesting>(
+		() => ({ all: createTaskHierarchy(tasks), visible: createTaskHierarchy(visibleTasks), isFiltered: filtered }),
+		[tasks, visibleTasks, filtered],
+	);
+	columnRef.current = (status) => {
+		const resolve = createStatusResolver(statuses);
+		return sortTasksForStatus(tasks.filter((task) => resolve(task.status) === resolve(status)), status, statuses).map((task) => task.id);
+	};
+	const wide = useWide();
+	const beside = !inPanel && wide;
+	const closeFilter = useCallback(() => setFilterOpen(false), [setFilterOpen]);
+	const filterPanel = board && filterOpen && (
+		<FilterPanel filter={filter} onChange={setFilter} choices={choices} beside={beside} onClose={closeFilter} />
+	);
 	const taskStatuses = useMemo(() => {
 		const resolve = createStatusResolver(config?.statuses ?? []);
 		return new Map(tasks.map((task) => [taskMotionKey(task.id), resolve(task.status)]));
@@ -152,25 +215,50 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 							<BoardHeader
 								board={board}
 								count={tasks.length}
+								shown={visibleTasks.length}
+								filtered={filtered}
 								done={done}
+								action={tasks.length > 0 && <FilterButton filter={filter} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} />}
+								popover={!beside && filterPanel}
 								onProject={(id) => {
 									navigate("/board", { replace: true });
 									keepView({ left: 0, tops: {} });
 									choose(id);
 								}}
 							>
+								<ActiveFilters filter={filter} onChange={setFilter} />
 								{failure && (
 									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
 										{failure.message}
 									</p>
 								)}
 							</BoardHeader>
-							<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+							<div className="flex min-h-0 flex-1">
+							{beside && filterPanel}
+							{filtered && !visibleTasks.length && (
+								<div role="status" className="flex flex-1 flex-col items-center gap-2 px-4 pt-16 text-center text-sm text-ink-2">
+									{t("tasks.noTasksMatch")}
+									<ClearFilters onChange={setFilter} />
+								</div>
+							)}
+							{/* Hidden, not taken away: it keeps its scroll position. */}
+							<div
+								className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto ${filtered && !visibleTasks.length ? "hidden" : ""}`}
+								onClickCapture={(event) => {
+									// A click on a card's label filters by it. A drag that starts there still moves the card, and with Cmd, Ctrl or Shift the click selects it.
+									const label = (event.target as Element).closest<HTMLElement>("[data-label]")?.dataset.label;
+									if (!label || event.metaKey || event.ctrlKey || event.shiftKey) return;
+									event.preventDefault();
+									event.stopPropagation();
+									setFilter({ ...filter, labels: toggle(filter.labels, label) });
+								}}
+							>
 								<TaskMotion statuses={taskStatuses}>
 									<Board
 										key={project}
 										tasks={tasks}
-										visibleTasks={tasks}
+										visibleTasks={visibleTasks}
+										filterKey={filtered ? JSON.stringify(filter) : ""}
 										nesting={nesting}
 										onOpenTask={openTask}
 										onRefreshData={refresh}
@@ -185,6 +273,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 										dateFormat={config?.dateFormat}
 									/>
 								</TaskMotion>
+							</div>
 							</div>
 						</div>
 						{board && (
