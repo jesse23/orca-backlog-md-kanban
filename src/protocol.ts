@@ -60,8 +60,6 @@ export type MoveInput = { project: string | null; taskIds: string[]; targetStatu
 export type MoveFailure = { taskId: string; reason: string }
 
 export type Requests = {
-  /** Opens the board tab in the focused workspace. */
-  'board.open': { output: Answer<{ workspace: string }> }
   /** The columns and cards of one project; without `project`, the first one that has tasks. Also keeps the folder watched. */
   'board.load': { input: { project?: string | null }; output: Answer<{ board: Board }> }
   /** Saves the board folder in the plugin's settings, if there is a board in it. */

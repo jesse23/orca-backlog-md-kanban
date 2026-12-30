@@ -1,10 +1,10 @@
 // The worker against the real backlog command, on boards made in a temporary folder. Without the command these tests fail.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
-import { findBacklog, parseConfig } from './cli'
+import { findBacklog, listCards, parseConfig } from './cli'
 import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
@@ -25,6 +25,11 @@ function project(folder: string, prefix: string, titles: string[]): void {
   mkdirSync(folder, { recursive: true })
   backlog(folder, 'init', prefix, '--defaults', '--task-prefix', prefix, '--no-agent-instructions', '--no-git')
   for (const title of titles) backlog(folder, 'task', 'create', title)
+}
+/** The text of a card's own file in a single project. */
+function cardFile(folder: string, id: string): string {
+  const tasks = join(folder, 'backlog/tasks')
+  return readFileSync(join(tasks, readdirSync(tasks).find((name) => name.startsWith(`${id.toLowerCase()} `)) as string), 'utf8')
 }
 function temporary(): string {
   const folder = mkdtempSync(join(tmpdir(), 'backlog-board-'))
@@ -78,8 +83,32 @@ test('moves a card to its place in another column', async () => {
   const { changed } = good(await move(third, [first.id, third.id, second.id]))
   assert.equal(changed.find((card) => card.id === third.id)?.status, 'In Progress')
   assert.deepEqual(column(await load(from), 'In Progress'), ['First', 'Third', 'Second'])
-  // The change is in the files, for everyone.
-  assert.match(backlog(folder, 'task', 'view', third.id, '--plain'), /In Progress/)
+  // The change is in the card's own file, and a board that starts fresh shows it there.
+  assert.match(cardFile(folder, third.id), /^status: In Progress$/m)
+  await from.deactivate()
+  assert.deepEqual(column(await load(await start(folder)), 'In Progress'), ['First', 'Third', 'Second'])
+})
+
+test('a move that the command only claims to have saved is a failure', async () => {
+  const folder = temporary()
+  project(folder, 'one', ['First', 'Second'])
+  // Stands before the real command: says yes to every edit and writes nothing.
+  const bin = temporary()
+  writeFileSync(join(bin, 'backlog'), `#!/bin/sh\ncase "$*" in *"task edit"*) echo Updated; exit 0;; esac\nexec "${command}" "$@"\n`, { mode: 0o755 })
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path}`
+  try {
+    const from = await start(folder)
+    const [first, second] = (await load(from)).cards
+    const one = await from.request('task.reorder', { project: null, taskId: first!.id, targetStatus: 'Done', orderedTaskIds: [first!.id] })
+    assert.ok(!one.ok)
+    assert.match(one.message, /was not saved: it is still in To Do/)
+    const both = good(await from.request('task.move', { project: null, taskIds: [first!.id, second!.id], targetStatus: 'Done' }))
+    assert.deepEqual([both.changed, both.failures.length], [[], 2])
+    assert.deepEqual(column(await load(from), 'To Do'), ['First', 'Second'])
+  } finally {
+    process.env.PATH = path
+  }
 })
 
 test('a refused move changes nothing and says why', async () => {
@@ -148,6 +177,32 @@ test('tells the board when the command line changed a task', async () => {
   assert.equal(from.posts.at(-1)?.event, 'board.changed')
 })
 
+test('finds the command as npm and as Bun install it, and says when there is none', async () => {
+  const program = `backlog.md-${process.platform}-${process.arch}/backlog`
+  for (const inside of [true, false]) {
+    const root = temporary()
+    const packages = join(root, 'lib/node_modules')
+    const real = join(packages, inside ? 'backlog.md/node_modules' : '', program)
+    for (const file of [real, join(packages, 'backlog.md/cli.js')]) {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, '', { mode: 0o755 })
+    }
+    mkdirSync(join(root, 'bin'))
+    symlinkSync('../lib/node_modules/backlog.md/cli.js', join(root, 'bin/backlog'))
+    assert.equal(realpathSync(await findBacklog(join(root, 'bin'), [])), realpathSync(real))
+  }
+  await assert.rejects(findBacklog(temporary(), []), /was not found/)
+})
+
+test('says when Backlog.md is too old or too new', async () => {
+  const folder = temporary()
+  for (const [version, said] of [[2, /too old/], [4, /Update the plugin/]] as const) {
+    const fake = join(folder, `backlog${version}`)
+    writeFileSync(fake, `#!/bin/sh\necho '{"schemaVersion": ${version}, "tasks": []}'\n`, { mode: 0o755 })
+    await assert.rejects(listCards(fake, folder, null), said)
+  }
+})
+
 test('says what is wrong with the folder', async () => {
   const empty = temporary()
   const from = await start('')
@@ -167,8 +222,8 @@ test('opens the tab in the focused workspace and keeps its file out of Git', asy
     'editor.open': { opened: true }
   }
   const from = await start('', { results })
-  good(await from.request('board.open'))
-  good(await from.request('board.open'))
+  assert.equal(await from.command('open'), 'The board is open in here.')
+  await from.command('open')
   assert.deepEqual(from.host.callsOf('editor.open')[0], { workspaceId: 'w', path: '.backlog-board/Backlog board' })
   assert.ok(existsSync(join(workspace, '.backlog-board/Backlog board')))
   assert.match(readFileSync(join(workspace, '.backlog-board/.gitignore'), 'utf8'), /^\*$/m)

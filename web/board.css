@@ -10,6 +10,3 @@ body { background: var(--color-paper); color: var(--color-ink); }
 	div > [data-motion-group] { max-height: 100%; }
 	[data-motion-list] { margin: -0.25rem; min-height: 0; padding: 0.25rem; overflow: hidden auto; }
 }
-
-/* Room for "Open in a tab" at the end of the line with the project's name. */
-[data-place="panel"] main > div > header > p { padding-right: 7rem; }

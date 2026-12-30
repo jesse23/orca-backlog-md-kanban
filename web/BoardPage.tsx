@@ -5,17 +5,15 @@ import { createStatusResolver, getTerminalStatus } from "@backlog/utils/terminal
 import Board from "@backlog/web/components/Board";
 import { TaskPageLayer } from "@backlog/web/components/Layout";
 import Modal from "@backlog/web/components/Modal";
-import { PageHeader } from "@backlog/web/components/PageHeader";
 import TaskMotion from "@backlog/web/components/TaskMotion";
 import TaskRouteNotice from "@backlog/web/components/TaskRouteNotice";
 import TaskSession from "@backlog/web/components/TaskSession";
 import { useOpenTask } from "@backlog/web/components/TaskLink";
-import { Button, SelectPopover } from "@backlog/web/components/ui";
+import { Button } from "@backlog/web/components/ui";
 import { useAddressBarLocation } from "@backlog/web/contexts/AddressBarLocationContext";
 import { useI18n } from "@backlog/web/contexts/I18nContext";
 import { ProjectProvider } from "@backlog/web/contexts/ProjectContext";
 import { TaskIdIndexProvider } from "@backlog/web/contexts/TaskIdIndexContext";
-import { APP_PAGES } from "@backlog/web/lib/app-pages";
 import { readActivePanelRecord } from "@backlog/web/lib/record-panel";
 import { readTaskRouteState, taskRouteOf } from "@backlog/web/lib/task-links";
 import { taskMotionKey } from "@backlog/web/lib/task-motion";
@@ -23,10 +21,11 @@ import { createUnfilteredNesting } from "@backlog/web/lib/task-nesting";
 import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
 import type { Board as BoardData, Failure } from "../src/protocol";
+import { BoardHeader } from "./BoardHeader";
 import { BoardClient } from "./client";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
-import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
+import { keepView, restoreScroll, type SavedView } from "./view";
 
 /** Also keeps the worker and its folder watch alive, and finds what a watch cannot see, such as other Git branches. */
 const REFRESH_MS = 60_000;
@@ -106,29 +105,10 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 	return { board, tasks, failure, version, refresh, choose, applyMoved };
 }
 
-/** Opens the same board in a tab of the focused workspace. Only here does the plugin make a file there. */
-function OpenInTab({ onRefused }: { onRefused: (reason: string | null) => void }) {
-	const [busy, setBusy] = useState(false);
-	const open = async () => {
-		setBusy(true);
-		const answer = await orca.plugin
-			.request("board.open")
-			.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
-		onRefused(answer.ok ? null : answer.message);
-		setBusy(false);
-	};
-	return (
-		<Button variant="secondary" size="sm" className="absolute right-2 top-3 z-10 lg:right-5" disabled={busy} onClick={() => void open()}>
-			Open in a tab
-		</Button>
-	);
-}
-
 export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardData }) {
 	const { t } = useI18n();
 	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(saved.project, first);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
-	const [tabRefused, setTabRefused] = useState<string | null>(null);
 	const project = board?.project ?? null;
 	const client = useMemo(
 		() => new BoardClient(project, (reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve }))),
@@ -169,33 +149,22 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 				<BoardAccess client={client} canWrite>
 					<main tabIndex={-1} className="relative flex h-full min-w-0 flex-col outline-none">
 						<div inert={Boolean(taskRouteOf(location))} className="flex min-h-0 flex-1 flex-col">
-							{inPanel && <OpenInTab onRefused={setTabRefused} />}
-							<PageHeader
-								title={t(APP_PAGES.tasks.labelKey)}
-								count={board ? tasks.length : undefined}
-								progress={tasks.length ? { done, total: tasks.length } : undefined}
+							<BoardHeader
+								board={board}
+								count={tasks.length}
+								done={done}
+								onProject={(id) => {
+									navigate("/board", { replace: true });
+									keepView({ left: 0, tops: {} });
+									choose(id);
+								}}
 							>
-								{board && board.projects.length > 1 && (
-									<SelectPopover
-										label={t("common.project" as never)}
-										value={project ?? ""}
-										choices={board.projects.map((item) => ({ value: item.id ?? "", label: `${item.name} (${item.openTasks})` }))}
-										onChange={(id) => {
-											navigate("/board", { replace: true });
-											keepView({ left: 0, tops: {} });
-											choose(id || null);
-										}}
-										showCaret
-										wrapperClassName="relative w-fit"
-										triggerClassName="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-sm text-ink hover:bg-hover focus-ring"
-									/>
-								)}
-								{(failure ?? tabRefused) && (
+								{failure && (
 									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
-										{failure?.message ?? tabRefused}
+										{failure.message}
 									</p>
 								)}
-							</PageHeader>
+							</BoardHeader>
 							<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
 								<TaskMotion statuses={taskStatuses}>
 									<Board
@@ -303,35 +272,46 @@ function OpenTask({ version, onRefresh, tasks, statuses, priorities, types, date
 	);
 }
 
-/** Before there is a board: why, and a field for its folder, the same one as in Orca's Settings. */
+/** Before there is a board: why, and what to do. A field for its folder, the same one as in Orca's Settings, unless the command is the trouble. */
 function NoBoard({ failure, onRetry }: { failure: Failure; onRetry: () => Promise<void> }) {
 	const { t } = useI18n();
 	const [folder, setFolder] = useState("");
 	const [refused, setRefused] = useState<string | null>(null);
 	const save = async (event: FormEvent) => {
 		event.preventDefault();
-		const answer = await orca.plugin.request("board.setFolder", { folder });
+		const answer = await orca.plugin
+			.request("board.setFolder", { folder })
+			.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
 		setRefused(answer.ok ? null : answer.message);
 		if (answer.ok) await onRetry();
 	};
 	const first = failure.code === "no-folder";
+	const command = failure.code === "no-backlog" || failure.code === "old-backlog";
 	return (
 		<main className="flex h-full items-center justify-center p-8">
 			<form onSubmit={(event) => void save(event)} className="flex w-full max-w-md flex-col gap-3">
-				<p className="font-medium text-ink">{first ? "Choose a board folder" : t("tasks.failedToLoad")}</p>
+				<p className="font-medium text-ink">
+					{first ? "Choose a board folder" : command ? "Backlog.md is needed" : t("tasks.failedToLoad")}
+				</p>
 				<p role="alert" className="text-sm text-ink-2 wrap-anywhere">
 					{refused ?? (first ? "A Backlog.md workspace or a single project." : failure.message)}
 				</p>
-				<input
-					aria-label="Board folder"
-					value={folder}
-					onChange={(event) => setFolder(event.target.value)}
-					placeholder="~/board"
-					className="h-9 rounded-control border border-line bg-surface px-2.5 text-sm text-ink placeholder:text-ink-3 focus-ring"
-				/>
+				{command ? (
+					<p className="text-sm text-ink-2">
+						<a href="https://github.com/MrLesk/Backlog.md#readme" className="text-ink underline underline-offset-2">How to install Backlog.md</a>
+					</p>
+				) : (
+					<input
+						aria-label="Board folder"
+						value={folder}
+						onChange={(event) => setFolder(event.target.value)}
+						placeholder="~/my-project"
+						className="h-9 rounded-control border border-line bg-surface px-2.5 text-sm text-ink placeholder:text-ink-3 focus-ring"
+					/>
+				)}
 				<div className="flex gap-2">
-					<Button variant="primary" disabled={!folder.trim()} type="submit">{t("common.save")}</Button>
-					{!first && <Button variant="secondary" type="button" onClick={() => void onRetry()}>{t("common.retry")}</Button>}
+					{!command && <Button variant="primary" disabled={!folder.trim()} type="submit">{t("common.save")}</Button>}
+					{!first && <Button variant={command ? "primary" : "secondary"} type="button" onClick={() => void onRetry()}>{t("common.retry")}</Button>}
 				</div>
 			</form>
 		</main>

@@ -1,0 +1,70 @@
+// The top of the board in one row: project, title, count and progress. Backlog.md's own page header takes two.
+import type { ReactNode } from "react";
+import { ProjectMark, TaskPrefix } from "@backlog/web/components/ProjectMark";
+import { SelectPopover } from "@backlog/web/components/ui";
+import { useI18n } from "@backlog/web/contexts/I18nContext";
+import { APP_PAGES } from "@backlog/web/lib/app-pages";
+import type { Board } from "../src/protocol";
+
+interface BoardHeaderProps {
+	board: Pick<Board, "project" | "projects" | "config"> | null;
+	count: number;
+	done: number;
+	onProject: (id: string | null) => void;
+	/** What went wrong, in a row of its own below. */
+	children?: ReactNode;
+}
+
+export function BoardHeader({ board, count, done, onProject, children }: BoardHeaderProps) {
+	const { t } = useI18n();
+	const project = board?.projects.find((item) => item.id === board.project);
+	const percent = count ? Math.round((done / count) * 100) : 0;
+	return (
+		<header className="flex shrink-0 flex-col gap-1.5 border-b border-line-soft panel-gutter py-1.5">
+			<div className="flex h-7 min-w-0 items-center gap-3">
+				{project && (
+					// The name is the only part that gives way when the panel is narrow.
+					<div className="flex min-w-4 items-center gap-1.5 text-[13px] font-medium text-ink-2">
+						<ProjectMark id={project.id ?? undefined} />
+						{board && board.projects.length > 1 ? (
+							<SelectPopover
+								label={t("common.project" as never)}
+								value={project.id ?? ""}
+								choices={board.projects.map((item) => ({ value: item.id ?? "", label: `${item.name} (${item.openTasks})` }))}
+								onChange={(id) => onProject(id || null)}
+								showCaret
+								wrapperClassName="relative min-w-0"
+								triggerClassName="inline-flex h-7 max-w-full items-center gap-1.5 rounded-control px-1 text-[13px] text-ink-2 hover:bg-hover focus-ring"
+							>
+								<span className="truncate">{project.name}</span>
+							</SelectPopover>
+						) : (
+							<span className="truncate" title={project.name}>{project.name}</span>
+						)}
+						{board?.config.taskPrefix && (
+							<span className="flex max-sm:hidden"><TaskPrefix prefix={board.config.taskPrefix} /></span>
+						)}
+					</div>
+				)}
+				<div className="flex shrink-0 items-baseline gap-2">
+					<h1 className="text-base font-semibold leading-tight tracking-tight text-ink">{t(APP_PAGES.tasks.labelKey)}</h1>
+					{board && <span className="font-mono text-[13px] font-medium text-ink-3">{count}</span>}
+				</div>
+				{count > 0 && (
+					<div
+						role="img"
+						className="ml-auto flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2"
+						aria-label={t("common.percentCompleted", { percent, done, total: count })}
+					>
+						<span className="flex h-1.5 w-24 overflow-hidden rounded-[3px] bg-line max-sm:hidden">
+							<i className="bg-accent-strong transition-all duration-300" style={{ width: `${percent}%` }} />
+						</span>
+						<span className="font-medium text-ink max-sm:hidden">{percent}%</span>
+						<span className="text-ink-3">{t("common.countOfTotal", { visible: done, total: count })}</span>
+					</div>
+				)}
+			</div>
+			{children}
+		</header>
+	);
+}

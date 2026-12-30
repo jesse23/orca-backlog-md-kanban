@@ -23,22 +23,31 @@ const FOLDERS = [
   '/opt/homebrew/bin',
   '/usr/local/bin',
   join(homedir(), '.local/bin'),
-  join(homedir(), '.npm-global/bin')
+  join(homedir(), '.npm-global/bin'),
+  join(homedir(), '.volta/bin'),
+  join(homedir(), '.nix-profile/bin'),
+  '/home/linuxbrew/.linuxbrew/bin',
+  ...(process.env.APPDATA ? [join(process.env.APPDATA, 'npm')] : [])
 ]
 const NAME = process.platform === 'win32' ? 'backlog.exe' : 'backlog'
+const PROGRAM = `backlog.md-${process.platform === 'win32' ? 'windows' : process.platform}-${process.arch}`
 const runs = (path: string) => access(path, constants.X_OK).then(() => true, () => false)
 
 export async function findBacklog(path = process.env.PATH ?? '', folders = FOLDERS): Promise<string> {
   for (const folder of [...path.split(delimiter), ...folders]) {
-    const found = folder && join(folder, NAME)
-    if (!found || !(await runs(found))) continue
-    // The npm package is a Node script that starts the program beside it. Starting that directly needs no Node on the PATH.
-    const packages = dirname(dirname(await realpath(found)))
-    const platform = process.platform === 'win32' ? 'windows' : process.platform
-    const program = join(packages, `backlog.md-${platform}-${process.arch}`, NAME)
-    return (await runs(program)) ? program : found
+    if (!folder) continue
+    const found = join(folder, NAME)
+    const there = await runs(found)
+    // The npm package is a Node script that starts the program of another package. Starting that directly needs no Node on
+    // the PATH. Bun puts that package beside the script's, npm inside it. On Windows npm makes no backlog.exe, only its packages.
+    const own = there ? dirname(await realpath(found)) : join(folder, 'node_modules', 'backlog.md')
+    for (const packages of [dirname(own), join(own, 'node_modules')]) {
+      const program = join(packages, PROGRAM, NAME)
+      if (await runs(program)) return program
+    }
+    if (there) return found
   }
-  throw new BoardError('no-backlog', 'The backlog command was not found. Install Backlog.md 2.1 or newer, then try again.')
+  throw new BoardError('no-backlog', 'The backlog command was not found. Install Backlog.md 2.1 or newer, for example with "npm install -g backlog.md", then try again.')
 }
 
 /** Runs backlog in `folder` with an argument list, never through a shell. */
@@ -67,7 +76,12 @@ async function readJson(command: string, folder: string, args: string[]): Promis
     throw new BoardError('old-backlog', 'This version of Backlog.md does not answer in JSON. Update it to 2.1 or newer.')
   }
   if (answer?.schemaVersion !== SCHEMA) {
-    throw new BoardError('old-backlog', `This plugin reads version ${SCHEMA} of Backlog.md's JSON, and this one writes ${answer?.schemaVersion}.`)
+    throw new BoardError(
+      'old-backlog',
+      answer?.schemaVersion > SCHEMA
+        ? 'This version of Backlog.md is newer than the plugin knows. Update the plugin.'
+        : 'This version of Backlog.md is too old. Update it to 2.1 or newer.'
+    )
   }
   return answer
 }

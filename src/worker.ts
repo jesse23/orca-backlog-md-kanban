@@ -61,7 +61,9 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   async function load(asked: string | null | undefined): Promise<Board> {
-    const [command, folder] = await Promise.all([backlog(), boardFolder()])
+    // One after the other: without the command, a folder is no help yet.
+    const command = await backlog()
+    const folder = await boardFolder()
     const projects = await listProjects(command, folder)
     const own = projects.find((item) => item.id === asked) ?? projects.find((item) => item.openTasks > 0) ?? projects[0]
     const project = own?.id ?? null
@@ -86,6 +88,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     return cards.filter((card) => wanted.has(card.id))
   }
 
+  /** What the board shows after a move is read from the files again. So is whether the move is there: a success the command only claims is a failure. */
+  const saved = (cards: Card[], id: string, status: string) => {
+    const now = cards.find((card) => card.id === id)?.status
+    if (now?.toLowerCase() !== status.trim().toLowerCase()) {
+      throw new BoardError('failed', `${id} was not saved: it is ${now ? `still in ${now}` : 'no longer on the board'}.`)
+    }
+  }
+
   orca.panels.handle('board.load', (input) => answer(async () => ({ board: await load(input?.project) })))
 
   orca.panels.handle('board.setFolder', (input) =>
@@ -108,7 +118,9 @@ export default function activate(orca: OrcaWorkerApi): void {
         const [command, folder] = await Promise.all([backlog(), boardFolder()])
         const edits = reorderEdits(await listCards(command, folder, project), taskId, targetStatus, orderedTaskIds)
         for (const edit of edits) await editTask(command, folder, project, edit, force && edit.id === taskId)
-        return { changed: only(await listCards(command, folder, project), edits.map((edit) => edit.id)) }
+        const cards = await listCards(command, folder, project)
+        saved(cards, taskId, targetStatus)
+        return { changed: only(cards, edits.map((edit) => edit.id)) }
       })
     )
   )
@@ -129,34 +141,36 @@ export default function activate(orca: OrcaWorkerApi): void {
             failures.push({ taskId: edit.id, reason: error.message })
           }
         }
-        const refused = new Set(failures.map((failure) => failure.taskId))
-        const moved = taskIds.filter((id) => !refused.has(id))
-        return { changed: only(await listCards(command, folder, project), moved), failures, incomplete }
+        const cards = await listCards(command, folder, project)
+        const moved = taskIds.filter((id) => {
+          if (failures.some((failure) => failure.taskId === id)) return false
+          try {
+            saved(cards, id, targetStatus)
+            return true
+          } catch (error) {
+            failures.push({ taskId: id, reason: (error as Error).message })
+            return false
+          }
+        })
+        return { changed: only(cards, moved), failures, incomplete }
       })
     )
   )
 
-  const open = () =>
-    answer(async () => {
-      const context = await orca.host.call('workspace.readContext')
-      const { workspaces } = await orca.host.call('workspace.list')
-      const workspace = workspaces.find((item) => item.id === context?.workspaceId)
-      if (!workspace) throw new BoardError('failed', 'Open a workspace in Orca first: the board opens as a tab of it.')
-      if (workspace.hostId !== null && workspace.hostId !== 'local') {
-        throw new BoardError('failed', `${workspace.name} is on another computer. Open a workspace of this one first.`)
-      }
-      const folder = join(workspace.path, TAB_FOLDER)
-      await mkdir(folder, { recursive: true })
-      await createOnce(join(folder, '.gitignore'), IGNORE)
-      await createOnce(join(folder, TAB_FILE), '')
-      await orca.host.call('editor.open', { workspaceId: workspace.id, path: `${TAB_FOLDER}/${TAB_FILE}` })
-      return { workspace: workspace.name }
-    })
-  orca.panels.handle('board.open', open)
   orca.commands.register('open', async () => {
-    const result = await open()
-    if (!result.ok) throw new Error(result.message)
-    return `The board is open in ${result.workspace}.`
+    const context = await orca.host.call('workspace.readContext')
+    const { workspaces } = await orca.host.call('workspace.list')
+    const workspace = workspaces.find((item) => item.id === context?.workspaceId)
+    if (!workspace) throw new Error('Open a workspace in Orca first: the board opens as a tab of it.')
+    if (workspace.hostId !== null && workspace.hostId !== 'local') {
+      throw new Error(`${workspace.name} is on another computer. Open a workspace of this one first.`)
+    }
+    const folder = join(workspace.path, TAB_FOLDER)
+    await mkdir(folder, { recursive: true })
+    await createOnce(join(folder, '.gitignore'), IGNORE)
+    await createOnce(join(folder, TAB_FILE), '')
+    await orca.host.call('editor.open', { workspaceId: workspace.id, path: `${TAB_FOLDER}/${TAB_FILE}` })
+    return `The board is open in ${workspace.name}.`
   })
 
   orca.settings.onDidChange(() => orca.panels.post('board.changed', {}))
