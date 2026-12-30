@@ -1,6 +1,8 @@
 {
-  "name": "backlog-board",
+  "name": "backlog-md-kanban",
   "private": true,
+  "license": "MIT",
+  "repository": "github:jesse23/orca-backlog-md-kanban",
   "type": "module",
   "description": "Build tools of the plugin. Orca loads the built files in board/, so installing this is only needed to rebuild them.",
   "scripts": {

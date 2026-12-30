@@ -32,7 +32,7 @@ function cardFile(folder: string, id: string): string {
   return readFileSync(join(tasks, readdirSync(tasks).find((name) => name.startsWith(`${id.toLowerCase()} `)) as string), 'utf8')
 }
 function temporary(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'backlog-board-'))
+  const folder = mkdtempSync(join(tmpdir(), 'backlog-md-kanban-'))
   made.push(folder)
   return folder
 }
@@ -224,9 +224,9 @@ test('opens the tab in the focused workspace and keeps its file out of Git', asy
   const from = await start('', { results })
   assert.equal(await from.command('open'), 'The board is open in here.')
   await from.command('open')
-  assert.deepEqual(from.host.callsOf('editor.open')[0], { workspaceId: 'w', path: '.backlog-board/Backlog board' })
-  assert.ok(existsSync(join(workspace, '.backlog-board/Backlog board')))
-  assert.match(readFileSync(join(workspace, '.backlog-board/.gitignore'), 'utf8'), /^\*$/m)
+  assert.deepEqual(from.host.callsOf('editor.open')[0], { workspaceId: 'w', path: '.backlog-md-kanban/Backlog.md Kanban' })
+  assert.ok(existsSync(join(workspace, '.backlog-md-kanban/Backlog.md Kanban')))
+  assert.match(readFileSync(join(workspace, '.backlog-md-kanban/.gitignore'), 'utf8'), /^\*$/m)
   assert.deepEqual(from.refusals, [])
 })
 
@@ -243,7 +243,7 @@ test('showing the board in the side panel makes no tab and no folder', async () 
   const { board } = good(await from.request('board.load', {}))
   good(await from.request('task.view', { project: board.project, id: board.cards[0]!.id }))
   assert.equal(from.host.callsOf('editor.open').length, 0)
-  assert.ok(!existsSync(join(workspace, '.backlog-board')))
+  assert.ok(!existsSync(join(workspace, '.backlog-md-kanban')))
 })
 
 test('colors states by their place, whatever they are called', () => {

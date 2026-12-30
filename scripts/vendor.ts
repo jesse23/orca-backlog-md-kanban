@@ -36,7 +36,7 @@ const PATCHES = [
 	},
 ];
 
-const scratch = await mkdtemp(join(tmpdir(), "backlog-board-"));
+const scratch = await mkdtemp(join(tmpdir(), "backlog-md-kanban-"));
 const used = new Set(await build(checkout, scratch));
 await rm(scratch, { recursive: true });
 // The worker places a card with the same rules.

@@ -9,9 +9,9 @@ import type { Answer, Board, Card, MoveFailure } from './protocol'
 import { Watches } from './watch'
 
 /** Orca opens a tab only for a file, so the board hangs on this one. It stays empty and out of Git. */
-export const TAB_FOLDER = '.backlog-board'
-export const TAB_FILE = 'Backlog board'
-const IGNORE = '# The file the Backlog board plugin of Orca opens its tab on. Safe to delete.\n*\n'
+export const TAB_FOLDER = '.backlog-md-kanban'
+export const TAB_FILE = 'Backlog.md Kanban'
+const IGNORE = '# The file the Backlog.md Kanban plugin of Orca opens its tab on. Safe to delete.\n*\n'
 
 let watches: Watches | undefined
 
@@ -33,7 +33,7 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function boardFolder(set?: string): Promise<string> {
     set ??= String((await orca.settings.get('folder')) ?? '').trim()
-    if (!set) throw new BoardError('no-folder', 'Set "Board folder" of the Backlog board plugin in Orca\'s Settings, under Plugins.')
+    if (!set) throw new BoardError('no-folder', 'Set "Board folder" of the Backlog.md Kanban plugin in Orca\'s Settings, under Plugins.')
     const folder = set.replace(/^~(?=$|[\\/])/, homedir())
     if (!isAbsolute(folder)) throw new BoardError('bad-folder', `The board folder must be a full path or start with ~/, and is ${set}.`)
     if (!(await stat(folder).then((entry) => entry.isDirectory(), () => false))) {
