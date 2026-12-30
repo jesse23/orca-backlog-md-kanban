@@ -24,8 +24,34 @@ export function stateHue(status: string, statuses: readonly string[]): number | 
 	return hues[(place - 1) % hues.length] as number;
 }
 
+interface StateProps {
+	"data-stage"?: "open" | "done";
+	style?: CSSProperties;
+}
+
 /** What an element needs to take the color of a state. */
-export function stateProps(status: string, statuses: readonly string[]): { "data-stage"?: "open" | "done"; style?: CSSProperties } {
+export function stateProps(status: string, statuses: readonly string[]): StateProps {
 	const hue = stateHue(status, statuses);
 	return hue === null ? {} : { "data-stage": hue === DONE ? "done" : "open", style: { "--state-hue": hue } as CSSProperties };
+}
+
+/** One state's share of the board; `status` is null for cards whose state the board does not list. */
+export interface StatePart {
+	status: string | null;
+	count: number;
+}
+
+/** How many cards each state has, the last state first, so that finished work fills the progress bar from the left. */
+export function stateParts(cards: readonly { status: string }[], statuses: readonly string[]): StatePart[] {
+	const resolve = createStatusResolver(statuses);
+	const counts = new Map<string | null, number>();
+	for (const card of cards) {
+		const status = resolve(card.status);
+		const known = statuses.includes(status) ? status : null;
+		counts.set(known, (counts.get(known) ?? 0) + 1);
+	}
+	return [...[...statuses].reverse(), null].flatMap((status) => {
+		const count = counts.get(status);
+		return count ? [{ status, count }] : [];
+	});
 }

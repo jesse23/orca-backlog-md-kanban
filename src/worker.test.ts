@@ -9,7 +9,7 @@ import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
 import { applyFilter, countFilters, filterChoices, fitFilter, NO_FILTER, readFilter, toggle, wholeOrder } from '../web/filter'
-import { stateHue } from '../web/states'
+import { stateHue, stateParts } from '../web/states'
 
 const command = await findBacklog()
 const made: string[] = []
@@ -262,6 +262,20 @@ test('colors states by their place, whatever they are called', () => {
   assert.equal(hues('1', '2', '3', '4', '5', '6', '7', '8', '9').at(-1), 155)
   assert.equal(stateHue('in progress ', ['Backlog', 'In Progress', 'Done']), 90)
   assert.equal(stateHue('Unknown', ['Backlog', 'Done']), null)
+})
+
+test('counts the cards of each state for the progress bar, the finished ones first', () => {
+  const statuses = ['To Do', 'In Progress', 'Done']
+  const cards = ['Done', 'To Do', 'done ', 'In Progress', 'Lost', 'To Do', 'Done'].map((status) => ({ status }))
+  assert.deepEqual(stateParts(cards, statuses), [
+    { status: 'Done', count: 3 },
+    { status: 'In Progress', count: 1 },
+    { status: 'To Do', count: 2 },
+    { status: null, count: 1 }
+  ])
+  // A state without cards has no piece.
+  assert.deepEqual(stateParts([{ status: 'To Do' }], statuses), [{ status: 'To Do', count: 1 }])
+  assert.deepEqual(stateParts([], statuses), [])
 })
 
 const hikes = [

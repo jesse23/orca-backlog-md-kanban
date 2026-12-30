@@ -75,6 +75,9 @@
 /* The ring of checked criteria on a card is no state, so it has no color. */
 [data-motion-task] svg .stroke-accent-strong { stroke: var(--color-ink-2); }
 
+/* The progress bar has a piece for each state. A state without a color is gray here, as nothing would look like a gap. */
+[data-state-part] { min-width: 3px; background-color: var(--state, color-mix(in oklab, var(--orca-foreground) 35%, var(--orca-background))); }
+
 /* Priorities, by the bars they fill, also in the way of Todo Kanso: red, orange and a soft blue. Orange and blue are a step
    away from the amber and blue of the states. Finished cards stay plain, as their priority no longer matters. */
 [data-priority-bars="3"] { --priority: 0.17 25; }

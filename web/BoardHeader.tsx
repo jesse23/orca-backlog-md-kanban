@@ -5,6 +5,7 @@ import { SelectPopover } from "@backlog/web/components/ui";
 import { useI18n } from "@backlog/web/contexts/I18nContext";
 import { APP_PAGES } from "@backlog/web/lib/app-pages";
 import type { Board } from "../src/protocol";
+import { type StatePart, stateProps } from "./states";
 
 interface BoardHeaderProps {
 	board: Pick<Board, "project" | "projects" | "config"> | null;
@@ -13,6 +14,8 @@ interface BoardHeaderProps {
 	shown: number;
 	filtered: boolean;
 	done: number;
+	/** The cards of each state, also of those that a filter hides. */
+	parts: StatePart[];
 	onProject: (id: string | null) => void;
 	/** The filter's button, at the end of the row. */
 	action?: ReactNode;
@@ -22,7 +25,20 @@ interface BoardHeaderProps {
 	children?: ReactNode;
 }
 
-export function BoardHeader({ board, count, shown, filtered, done, onProject, action, popover, children }: BoardHeaderProps) {
+/** The progress of the board: a piece for each state, in its color and as wide as its share. */
+function StateBar({ parts, statuses, className }: { parts: StatePart[]; statuses: readonly string[]; className: string }) {
+	const { t } = useI18n();
+	return (
+		<span aria-hidden="true" className={`flex gap-px ${className}`}>
+			{parts.map(({ status, count }) => {
+				const { style, ...stage } = status === null ? {} : stateProps(status, statuses);
+				return <i key={status ?? ""} data-state-part {...stage} title={`${status ?? t("common.none")}: ${count}`} style={{ ...style, flexGrow: count }} />;
+			})}
+		</span>
+	);
+}
+
+export function BoardHeader({ board, count, shown, filtered, done, parts, onProject, action, popover, children }: BoardHeaderProps) {
 	const { t } = useI18n();
 	const project = board?.projects.find((item) => item.id === board.project);
 	const percent = count ? Math.round((done / count) * 100) : 0;
@@ -68,9 +84,7 @@ export function BoardHeader({ board, count, shown, filtered, done, onProject, ac
 							className={`flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2 ${filtered ? "max-sm:hidden" : ""}`}
 							aria-label={t("common.percentCompleted", { percent, done, total: count })}
 						>
-							<span className="flex h-1.5 w-24 overflow-hidden rounded-[3px] bg-line max-sm:hidden">
-								<i className="bg-accent-strong transition-all duration-300" style={{ width: `${percent}%` }} />
-							</span>
+							<StateBar parts={parts} statuses={board?.config.statuses ?? []} className="h-1.5 w-40 overflow-hidden rounded-[3px] max-sm:hidden" />
 							<span className="font-medium text-ink max-sm:hidden">{percent}%</span>
 							<span className="text-ink-3">{t("common.countOfTotal", { visible: done, total: count })}</span>
 						</div>
@@ -79,6 +93,10 @@ export function BoardHeader({ board, count, shown, filtered, done, onProject, ac
 				</div>
 			</div>
 			{children}
+			{/* In a narrow panel the row has no room for the bar, so it runs along the lower edge of the header. */}
+			{count > 0 && (
+				<StateBar parts={parts} statuses={board?.config.statuses ?? []} className="absolute inset-x-0 -bottom-px h-[3px] sm:hidden" />
+			)}
 			{popover}
 		</header>
 	);

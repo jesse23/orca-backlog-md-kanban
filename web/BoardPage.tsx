@@ -27,6 +27,7 @@ import { ActiveFilters, ClearFilters, FilterButton, FilterPanel } from "./BoardF
 import { BoardHeader } from "./BoardHeader";
 import { BoardClient } from "./client";
 import { applyFilter, type BoardFilter, countFilters, filterChoices, fitFilter, readFilter, toggle, wholeOrder } from "./filter";
+import { stateParts } from "./states";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
 import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
@@ -172,6 +173,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 	const statuses = config?.statuses ?? [];
 	const { filter, setFilter, open: filterOpen, setOpen: setFilterOpen } = useFilter(saved, board, tasks);
 	const filtered = countFilters(filter) > 0;
+	const parts = useMemo(() => stateParts(tasks, config?.statuses ?? []), [tasks, config]);
 	const visibleTasks = useMemo(() => applyFilter(tasks, filter), [tasks, filter]);
 	const choices = useMemo(() => filterChoices(tasks, config?.priorities), [tasks, config]);
 	const nesting = useMemo<TaskNesting>(
@@ -222,6 +224,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 								shown={visibleTasks.length}
 								filtered={filtered}
 								done={done}
+								parts={parts}
 								action={tasks.length > 0 && <FilterButton filter={filter} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} />}
 								popover={!beside && filterPanel}
 								onProject={(id) => {

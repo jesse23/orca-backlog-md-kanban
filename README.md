@@ -16,7 +16,7 @@ See and move your [Backlog.md](https://github.com/MrLesk/Backlog.md) tasks in [O
 - **Opens a card** with its description, plan, acceptance criteria, subtasks, notes and comments, to read.
 - **Filters** by text, label and priority. Click a label on a card to filter by it. Dragging still works, and hidden cards keep their order.
 - **Follows changes** made by the command line, an agent or an editor. There is no refresh button, because it needs none.
-- **Wears Orca's theme.** Each state has a color by its place in the workflow: none for the first, green for the last. Priorities are red, orange and blue, from high to low.
+- **Wears Orca's theme.** Each state has a color by its place in the workflow: none for the first, green for the last. The progress bar at the top shows the share of each. Priorities are red, orange and blue, from high to low.
 
 <picture><source media="(prefers-color-scheme: light)" srcset="images/tab-light.png"><img src="images/tab-dark.png" alt="The whole board in a tab"></picture>
 
