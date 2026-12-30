@@ -1,4 +1,4 @@
-// The board page: Backlog.md's page header, board and task panel, fed by the plugin's worker.
+// The board page of the side panel and the tab: Backlog.md's page header, board and task panel, fed by the plugin's worker.
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "@backlog/types";
 import { createStatusResolver, getTerminalStatus } from "@backlog/utils/terminal-status";
@@ -26,17 +26,16 @@ import type { Board as BoardData, Failure } from "../src/protocol";
 import { BoardClient } from "./client";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
-
-export type SavedView = { project?: string | null; address?: string };
+import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
 
 /** Also keeps the worker and its folder watch alive, and finds what a watch cannot see, such as other Git branches. */
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 60_000;
 const NO_TASKS: Task[] = [];
 
 type BoardInfo = Omit<BoardData, "cards">;
 const infoOf = ({ cards: _, ...info }: BoardData): BoardInfo => info;
 
-/** `first` is the board that was read while the page started; it is used unless the tab last showed another project. */
+/** `first` is the board that was read while the page started; it is used unless the page last showed another project. */
 function useBoard(saved: string | null | undefined, first: BoardData | undefined) {
 	const start = first && (saved === undefined || saved === first.project) ? first : undefined;
 	const [project, setProject] = useState(saved);
@@ -107,10 +106,29 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 	return { board, tasks, failure, version, refresh, choose, applyMoved };
 }
 
-export function BoardTab({ saved, first }: { saved: SavedView; first?: BoardData }) {
+/** Opens the same board in a tab of the focused workspace. Only here does the plugin make a file there. */
+function OpenInTab({ onRefused }: { onRefused: (reason: string | null) => void }) {
+	const [busy, setBusy] = useState(false);
+	const open = async () => {
+		setBusy(true);
+		const answer = await orca.plugin
+			.request("board.open")
+			.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
+		onRefused(answer.ok ? null : answer.message);
+		setBusy(false);
+	};
+	return (
+		<Button variant="secondary" size="sm" className="absolute right-2 top-3 z-10 lg:right-5" disabled={busy} onClick={() => void open()}>
+			Open in a tab
+		</Button>
+	);
+}
+
+export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardData }) {
 	const { t } = useI18n();
 	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(saved.project, first);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
+	const [tabRefused, setTabRefused] = useState<string | null>(null);
 	const project = board?.project ?? null;
 	const client = useMemo(
 		() => new BoardClient(project, (reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve }))),
@@ -133,8 +151,10 @@ export function BoardTab({ saved, first }: { saved: SavedView; first?: BoardData
 	const routeError = readTaskRouteState(location.state).taskRouteError;
 
 	useEffect(() => {
-		if (board) orca.document?.setViewState?.({ project, address: location.pathname + location.search });
+		if (board) keepView({ project, address: location.pathname + location.search });
 	}, [board, project, location]);
+	const shown = Boolean(board);
+	useEffect(() => (shown ? restoreScroll(saved) : undefined), [shown, saved]);
 
 	if (failure && !board) return <NoBoard failure={failure} onRetry={refresh} />;
 
@@ -147,8 +167,9 @@ export function BoardTab({ saved, first }: { saved: SavedView; first?: BoardData
 		<ProjectProvider config={projectConfig as never}>
 			<TaskIdIndexProvider tasks={tasks}>
 				<BoardAccess client={client} canWrite>
-					<main tabIndex={-1} className="relative flex h-full min-w-0 flex-col outline-none">
+					<main tabIndex={-1} className={`relative flex h-full min-w-0 flex-col outline-none ${inPanel ? "board-in-panel" : ""}`}>
 						<div inert={Boolean(taskRouteOf(location))} className="flex min-h-0 flex-1 flex-col">
+							{inPanel && <OpenInTab onRefused={setTabRefused} />}
 							<PageHeader
 								title={t(APP_PAGES.tasks.labelKey)}
 								count={board ? tasks.length : undefined}
@@ -161,6 +182,7 @@ export function BoardTab({ saved, first }: { saved: SavedView; first?: BoardData
 										choices={board.projects.map((item) => ({ value: item.id ?? "", label: `${item.name} (${item.openTasks})` }))}
 										onChange={(id) => {
 											navigate("/board", { replace: true });
+											keepView({ left: 0, tops: {} });
 											choose(id || null);
 										}}
 										showCaret
@@ -168,9 +190,9 @@ export function BoardTab({ saved, first }: { saved: SavedView; first?: BoardData
 										triggerClassName="inline-flex h-8 items-center gap-2 rounded-control border border-line bg-surface px-2.5 text-sm text-ink hover:bg-hover focus-ring"
 									/>
 								)}
-								{failure && (
+								{(failure ?? tabRefused) && (
 									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
-										{failure.message}
+										{failure?.message ?? tabRefused}
 									</p>
 								)}
 							</PageHeader>

@@ -1,3 +1,15 @@
 /* The frame is the whole page: the board scrolls inside it, never the frame itself. */
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--color-paper); color: var(--color-ink); }
+
+/* In a narrow side panel Backlog.md scrolls the whole page, which takes the column headers out of sight. Here each column
+   scrolls its own cards at every width, by the same rules Backlog.md uses from `md` up. */
+@media (width < 48rem) {
+	div:has(> div > [data-motion-group]) { min-height: 0; }
+	div:has(> [data-motion-group]) { min-height: 16rem; grid-template-rows: minmax(0, 1fr); }
+	div > [data-motion-group] { max-height: 100%; }
+	[data-motion-list] { margin: -0.25rem; min-height: 0; padding: 0.25rem; overflow: hidden auto; }
+}
+
+/* Room for "Open in a tab" at the end of the line with the project's name. */
+.board-in-panel header > p { padding-right: 7rem; }

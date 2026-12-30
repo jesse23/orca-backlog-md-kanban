@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "backlog-board",
   "name": "Backlog board",
-  "version": "0.1.0",
-  "description": "Backlog.md's own kanban board in an Orca tab, without a server: it reads and moves tasks through the backlog command.",
+  "version": "0.2.0",
+  "description": "Backlog.md's own kanban board in Orca's side panel or a tab, without a server: it reads and moves tasks through the backlog command.",
   "author": { "name": "jesse23" },
   "license": "MIT",
   "engines": { "orca": ">=1.4.291" },
@@ -12,7 +12,7 @@
   "main": "src/worker.ts",
   "contributes": {
     "panels": [
-      { "id": "open", "title": "Backlog board", "icon": "layers", "entry": "src/panel.tsx", "ui": "components" }
+      { "id": "open", "title": "Backlog board", "icon": "layers", "entry": "board/panel.html", "ui": "html", "whenHidden": "keep" }
     ],
     "customEditors": [
       { "id": "board", "title": "Backlog board", "filenames": ["Backlog board"], "entry": "board/index.html", "frame": "isolated" }

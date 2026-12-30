@@ -4,8 +4,8 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const SETTLE_MS = 150
-/** An open board asks every 30 seconds. A folder nobody asked about for this long is no longer watched. */
-const FORGET_MS = 90_000
+/** An open board asks every minute. A folder nobody asked about for this long is no longer watched. */
+const FORGET_MS = 150_000
 
 /** Where a project keeps its tasks and config: `backlog`, `.backlog`, or the folder `backlog.config.yml` names. */
 async function recordFolder(project: string): Promise<string> {

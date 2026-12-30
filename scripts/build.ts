@@ -54,7 +54,10 @@ export async function build(backlog = resolve(root, "vendor/backlog"), outdir = 
 	});
 	for (const log of result.logs) console.error(log);
 	if (!result.success) process.exit(1);
-	await writeFile(resolve(outdir, "index.html"), await readFile(resolve(root, "web/index.html"), "utf8"));
+	const page = await readFile(resolve(root, "web/index.html"), "utf8");
+	await writeFile(resolve(outdir, "index.html"), page);
+	// The same page for the side panel. It says where it is, because the page cannot find that out by itself.
+	await writeFile(resolve(outdir, "panel.html"), page.replace("<html ", '<html data-place="panel" '));
 	for (const output of result.outputs) console.log(output.path.slice(root.length + 1), `${Math.round(output.size / 1024)} KiB`);
 	if (outdir === resolve(root, "board")) {
 		await writeNotices([...Object.keys(result.metafile?.inputs ?? {}), "node_modules/tailwindcss/index.css"]);

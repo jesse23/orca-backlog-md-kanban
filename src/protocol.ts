@@ -1,4 +1,4 @@
-// The contract between the board tab, the sidebar panel and the worker. Everything here is plain JSON.
+// The contract between the board page, in the side panel or a tab, and the worker. Everything here is plain JSON.
 
 /** One card of the board: what `backlog task list --json` says about a task, without its empty fields. */
 export type Card = {

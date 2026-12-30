@@ -8,8 +8,10 @@ import { AddressBarLocationProvider } from "@backlog/web/contexts/AddressBarLoca
 import { I18nProvider } from "@backlog/web/contexts/I18nContext";
 import { isLocalePreference, matchSupportedLocale } from "@backlog/web/i18n";
 import type { Answer, Board } from "../src/protocol";
-import { BoardTab, type SavedView } from "./BoardTab";
+import { BoardPage } from "./BoardPage";
+import { scrollColumnsWhileDragging } from "./dragScroll";
 import { ThemeProvider } from "./swaps/theme";
+import { inPanel, readView } from "./view";
 
 // The frame has no address bar and must never leave its page: web links open in the browser, any other link that
 // the router did not take does nothing.
@@ -31,7 +33,9 @@ document.addEventListener("click", (event) => {
 	if ((event.target as Element | null)?.closest?.("a[href]")) event.preventDefault();
 });
 
-/** How long the tab waits for its first board before it shows columns that are still loading. */
+scrollColumnsWhileDragging();
+
+/** How long the page waits for its first board before it shows columns that are still loading. */
 const FIRST_BOARD_MS = 2500;
 
 async function start() {
@@ -40,8 +44,8 @@ async function start() {
 		new Promise<undefined>((resolve) => setTimeout(resolve, FIRST_BOARD_MS)),
 	]);
 	// Orca counts the tab as loaded once it reads its document. The file is only what the tab hangs on: it stays as it is.
-	await orca.document?.get().catch(() => undefined);
-	const saved = (orca.document?.getViewState?.() ?? {}) as SavedView;
+	if (!inPanel) await orca.document?.get().catch(() => undefined);
+	const saved = readView();
 	const locale = matchSupportedLocale(orca.locale) ?? "en";
 	createRoot(document.getElementById("root") as HTMLElement).render(
 		<StrictMode>
@@ -49,7 +53,7 @@ async function start() {
 				<AddressBarLocationProvider>
 					<I18nProvider initialPreference={isLocalePreference(locale) ? locale : "en"}>
 						<ThemeProvider>
-							<BoardTab saved={saved} first={first} />
+							<BoardPage saved={saved} first={first} />
 						</ThemeProvider>
 					</I18nProvider>
 				</AddressBarLocationProvider>

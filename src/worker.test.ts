@@ -174,6 +174,22 @@ test('opens the tab in the focused workspace and keeps its file out of Git', asy
   assert.deepEqual(from.refusals, [])
 })
 
+test('showing the board in the side panel makes no tab and no folder', async () => {
+  const workspace = temporary()
+  project(workspace, 'ONE', ['First'])
+  const row = { id: 'w', kind: 'folder', name: 'here', path: workspace, branch: null, hostId: 'local' }
+  const results = {
+    'workspace.readContext': { workspaceId: 'w', branch: '', displayName: 'here', terminals: [] },
+    'workspace.list': { workspaces: [row], truncated: false },
+    'editor.open': { opened: true }
+  }
+  const from = await start(workspace, { results })
+  const { board } = good(await from.request('board.load', {}))
+  good(await from.request('task.view', { project: board.project, id: board.cards[0]!.id }))
+  assert.equal(from.host.callsOf('editor.open').length, 0)
+  assert.ok(!existsSync(join(workspace, '.backlog-board')))
+})
+
 test('places cards as Backlog.md does', () => {
   const card = (id: string, ordinal?: number, status = 'A'): Card => ({ id, title: id, status, ordinal })
   const cards = [card('1', 1000), card('2', 2000), card('3', 3000, 'B')]

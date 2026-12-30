@@ -1,4 +1,4 @@
-// Answers the board tab and the sidebar panel by running the backlog command. No server and no port.
+// Answers the board, in the side panel or a tab, by running the backlog command. No server and no port.
 import { mkdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
