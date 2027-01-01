@@ -2,7 +2,7 @@
 // filter and the scroll position.
 
 import type { Where } from "../src/protocol";
-import type { BoardFilter } from "./filter";
+import { type BoardFilter, readFilter } from "./filter";
 
 /**
  * The side panel has a page of its own, panel.html, that says so. `orca.document` does not tell them apart: it is there
@@ -23,19 +23,45 @@ export type SavedView = {
 };
 
 /** The board a view was of, if it says. */
-export const savedWhere = ({ folder, project }: SavedView): Partial<Where> | undefined => (project === undefined ? undefined : { folder, project });
+export const savedWhere = ({ folder, project }: SavedView): Partial<Where> | undefined =>
+	project === undefined ? undefined : folder === undefined ? { project } : { folder, project };
+
+const isAddress = (value: unknown): value is string => {
+	try {
+		return typeof value === "string" && value.startsWith("/") && Boolean(decodeURIComponent(value));
+	} catch {
+		return false;
+	}
+};
+
+/**
+ * A view as another version, or a damaged store, left it: what is not as it should be is left out. The view only says where
+ * to go on, so nothing in it may keep the board from loading.
+ */
+export function parseView(kept: unknown): SavedView {
+	if (typeof kept !== "object" || kept === null || Array.isArray(kept)) return {};
+	const { folder, project, address, left, tops, filter, filterOpen } = kept as Record<keyof SavedView, unknown>;
+	const view: SavedView = {};
+	if (typeof folder === "string") view.folder = folder;
+	if (typeof project === "string" || project === null) view.project = project;
+	if (isAddress(address)) view.address = address;
+	if (Number.isFinite(left)) view.left = left as number;
+	if (typeof tops === "object" && tops !== null) {
+		view.tops = Object.fromEntries(Object.entries(tops).filter(([, top]) => Number.isFinite(top)));
+	}
+	if (filter !== undefined) view.filter = readFilter(filter);
+	if (typeof filterOpen === "boolean") view.filterOpen = filterOpen;
+	return view;
+}
 
 const KEY = "panel-view";
 let view: SavedView = {};
 
 export function readView(): SavedView {
-	if (!inPanel) view = (orca.document?.getViewState?.() ?? {}) as SavedView;
-	else {
-		try {
-			view = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as SavedView;
-		} catch {
-			view = {};
-		}
+	try {
+		view = parseView(inPanel ? JSON.parse(window.localStorage.getItem(KEY) ?? "{}") : orca.document?.getViewState?.());
+	} catch {
+		view = {};
 	}
 	return view;
 }
@@ -47,7 +73,7 @@ export function keepView(change: SavedView): void {
 	else orca.document?.setViewState?.(view);
 }
 
-const lists = () => [...document.querySelectorAll<HTMLElement>("[data-motion-group] [data-motion-list]")];
+const lists = () => Array.from(document.querySelectorAll<HTMLElement>("[data-motion-group] [data-motion-list]"));
 const statusOf = (list: HTMLElement) => list.closest<HTMLElement>("[data-motion-group]")?.dataset.motionGroup ?? "";
 const row = () => document.querySelector<HTMLElement>("[data-motion-group]")?.parentElement;
 

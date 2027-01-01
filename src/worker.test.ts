@@ -9,6 +9,7 @@ import { placesOf, readFolders } from './folders'
 import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
+import { askWorker, isRefused } from '../web/ask'
 import { applyFilter, countFilters, filterChoices, fitFilter, NO_FILTER, readFilter, toggle, wholeOrder } from '../web/filter'
 import { keepOpenBoard } from '../web/keep'
 import { stateHue, stateParts } from '../web/states'
@@ -196,6 +197,74 @@ test('keeps the open board when it fails, with a fresh list', () => {
   assert.equal(keepOpenBoard(old, next([{ folder: '/v', project: 'other', message: 'x' }])), null)
   assert.equal(keepOpenBoard(old, next([])), null)
   assert.equal(keepOpenBoard(old, old), null)
+})
+
+/**
+ * What Orca does with a request of the page before the worker sees it: only JSON passes, and a field that is undefined is
+ * not JSON. The worker of the test takes anything, so without this a test would pass that fails in Orca.
+ */
+function asOrca<T>(input: T): T {
+  const isJson = (value: unknown): boolean =>
+    value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value) ||
+    (Array.isArray(value) && Array.from(value).every(isJson)) ||
+    (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && Object.values(value as object).every(isJson))
+  if (input !== undefined && !isJson(input)) throw Object.assign(new Error('input: Invalid input'), { code: 'invalid_params' })
+  return input
+}
+
+/** The page's own module for the saved view, in a side panel that kept `kept`. */
+async function savedView(kept: string) {
+  const window = { localStorage: { getItem: () => kept, setItem: () => undefined } }
+  Object.assign(globalThis, { document: { documentElement: { dataset: { place: 'panel' } } }, window })
+  return import('../web/view')
+}
+
+test('shows the project that an older version had open', async () => {
+  const root = temporary()
+  const [garden, village] = [join(root, 'garden'), join(root, 'village')]
+  project(garden, 'gar', ['Plant'])
+  for (const name of ['mill', 'inn']) project(join(village, name), name, [`In the ${name}`])
+  writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n  - inn\n')
+  // As 0.5.0 wrote them: a project, or null for a single one, and never a folder.
+  for (const [folder, project, title] of [[village, 'inn', 'In the inn'], [garden, null, 'Plant']] as const) {
+    const { readView, savedWhere } = await savedView(JSON.stringify({ project, address: '/board', left: 0, tops: {}, filter: { text: '', labels: [], priorities: [] } }))
+    const from = await start(folder)
+    const { board } = good(await from.request('board.load', asOrca(savedWhere(readView()) ?? {})))
+    assert.deepEqual([board.folder, board.project, column(board, 'To Do')], [folder, project, [title]])
+    await from.deactivate()
+  }
+})
+
+test('takes from a kept view only what it understands', async () => {
+  const whole = { folder: '/boards/garden', project: null, address: '/board?task=GAR-1', left: 4, tops: { Done: 8 }, filter: { text: 'a', labels: ['b'], priorities: [] }, filterOpen: true }
+  const { parseView, readView, savedWhere } = await savedView(JSON.stringify(whole))
+  assert.deepEqual(readView(), whole)
+  assert.deepEqual(savedWhere(whole), { folder: '/boards/garden', project: null })
+  for (const kept of [undefined, null, 3, 'view', [], { folder: 3, project: {}, address: 'board', left: '4', tops: 'x', filterOpen: 1 }, { address: '/board/%E0%A4%A' }]) {
+    assert.deepEqual(parseView(kept), {}, JSON.stringify(kept))
+    assert.equal(savedWhere(parseView(kept)), undefined)
+  }
+  assert.deepEqual(parseView({ left: NaN, tops: { Done: '8', Next: 2 }, filter: 'x', other: 1 }), { tops: { Next: 2 }, filter: NO_FILTER })
+  for (const kept of ['null', '{"project":', '"text"', '']) {
+    const { readView } = await savedView(kept)
+    assert.deepEqual(readView(), {}, kept)
+  }
+})
+
+test('sends Orca nothing that is not JSON', async () => {
+  const sent: unknown[] = []
+  Object.assign(globalThis, { orca: { plugin: { request: async (_name: string, input: unknown) => sent.push(asOrca(input)) } } })
+  assert.throws(() => asOrca({ folder: undefined, project: 'inn' }), /input: Invalid input/)
+  await askWorker('board.load', { folder: undefined, project: 'inn' })
+  await askWorker('board.load', {})
+  await askWorker('task.reorder', { folder: '/boards/garden', project: null, taskId: 'GAR-1', targetStatus: 'Done', orderedTaskIds: [], force: undefined })
+  assert.deepEqual(sent, [{ project: 'inn' }, {}, { folder: '/boards/garden', project: null, taskId: 'GAR-1', targetStatus: 'Done', orderedTaskIds: [] }])
+  assert.ok(isRefused(Object.assign(new Error(), { code: 'invalid_params' })))
+  assert.ok(!isRefused(new Error('input: Invalid input')))
+  // Every request of the page goes this way.
+  const web = new URL('../web/', import.meta.url)
+  const direct = readdirSync(web, { recursive: true }).map(String).filter((name) => /\.tsx?$/.test(name) && /plugin\s*\.request/.test(readFileSync(new URL(name, web), 'utf8')))
+  assert.deepEqual(direct, ['ask.ts'])
 })
 
 test('adds a folder only when it holds a board, and only once', async () => {

@@ -53,6 +53,12 @@ Backlog.md's own, in Orca's side panel or in a tab.
   By hand: at 320 px, reach the button with Tab, add a folder with Enter, take one off with Space, close with Escape. Then
   rename all listed folders and reload: the form lists them, and they can be taken off.
 
+- **S36** After an update the project that was open shows again, if it is still there. A kept view that is damaged, or from
+  another version, never keeps the board from loading.
+  Test: `shows the project that an older version had open`
+  Test: `takes from a kept view only what it understands`
+  Test: `sends Orca nothing that is not JSON`
+
 ### Moving cards
 
 - **S6** A dropped card gets its new state and place in its file, by the rules of Backlog.md.

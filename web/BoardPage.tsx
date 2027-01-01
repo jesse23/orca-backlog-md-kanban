@@ -23,6 +23,7 @@ import type { TaskNesting } from "@backlog/web/lib/task-nesting";
 import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
 import { type Board as BoardData, type Failure, isAt, type ListedFolder, type Where } from "../src/protocol";
+import { askWorker, isRefused } from "./ask";
 import { ActiveFilters, ClearFilters, FilterButton, FilterPanel } from "./BoardFilter";
 import { AddFolder, FolderList, FoldersButton, FoldersPanel } from "./BoardFolders";
 import { BoardHeader } from "./BoardHeader";
@@ -65,9 +66,11 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 			while (again.current) {
 				again.current = false;
 				const asked = wanted.current;
-				const answer = await orca.plugin
-					.request("board.load", asked ?? {})
-					.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
+				let refused = false;
+				const answer = await askWorker("board.load", asked ?? {}).catch((error: Error): Failure => {
+					refused = isRefused(error);
+					return { ok: false, code: "failed", message: error.message };
+				});
 				if (asked !== wanted.current) {
 					again.current = true;
 					continue;
@@ -75,6 +78,8 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 				const old = onScreen.current;
 				if (!answer.ok) {
 					setFailure(answer);
+					// Asking for the same again can't help, so Retry asks for the board on screen, or for any.
+					if (refused) wanted.current = old ? { folder: old.folder, project: old.project } : undefined;
 					// The folder of this board was taken off the list, here or in the other page.
 					if (old && answer.folders && !answer.folders.some((item: ListedFolder) => item.folder === old.folder)) {
 						wanted.current = undefined;

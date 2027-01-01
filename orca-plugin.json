@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "backlog-md-kanban",
   "name": "Backlog.md Kanban",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Your Backlog.md board in Orca's side panel or a tab, without a server. Unofficial: not affiliated with Backlog.md.",
   "author": { "name": "jesse23", "url": "https://github.com/jesse23" },
   "repository": "https://github.com/jesse23/orca-backlog-md-kanban",

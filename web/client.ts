@@ -2,6 +2,7 @@
 import type { Task } from "@backlog/types";
 import type { BrowserTaskDetail, MoveTasksPayload, MoveTasksResult, ReorderTaskPayload } from "@backlog/web/lib/api";
 import type { Failure, MoveFailure, Where } from "../src/protocol";
+import { askWorker } from "./ask";
 import { toDetail, toTask } from "./tasks";
 import { ApiError } from "./swaps/api";
 
@@ -17,7 +18,7 @@ export class BoardClient {
 	) {}
 
 	async fetchTask(id: string): Promise<BrowserTaskDetail> {
-		const answer = await orca.plugin.request("task.view", { ...this.where, id });
+		const answer = await askWorker("task.view", { ...this.where, id });
 		if (!answer.ok) throw fail(answer);
 		return toDetail(answer.task);
 	}
@@ -27,11 +28,11 @@ export class BoardClient {
 		const orderedTaskIds = this.wholeColumn(targetStatus, payload.orderedTaskIds, taskId);
 		const input = { ...this.where, taskId, targetStatus, orderedTaskIds };
 		const options = { timeoutMs: 110_000 };
-		let answer = await orca.plugin.request("task.reorder", input, options);
+		let answer = await askWorker("task.reorder", input, options);
 		if (!answer.ok && answer.code === "incomplete") {
 			// Declined: nothing changed, so there is nothing to report either.
 			if (!(await this.confirm(answer.message))) return { success: false, task: {} as Task, changedTasks: [] };
-			answer = await orca.plugin.request("task.reorder", { ...input, force: true }, options);
+			answer = await askWorker("task.reorder", { ...input, force: true }, options);
 		}
 		if (!answer.ok) throw fail(answer);
 		const changedTasks = answer.changed.map(toTask);
@@ -41,11 +42,11 @@ export class BoardClient {
 	async moveTasks({ taskIds, targetStatus }: MoveTasksPayload): Promise<MoveTasksResult> {
 		const input = { ...this.where, taskIds, targetStatus };
 		const options = { timeoutMs: 110_000 };
-		let answer = await orca.plugin.request("task.move", input, options);
+		let answer = await askWorker("task.move", input, options);
 		if (!answer.ok) throw fail(answer);
 		let { changed, failures } = answer;
 		if (answer.incomplete && (await this.confirm(failures.map((item: MoveFailure) => `${item.taskId}: ${item.reason}`).join(" ")))) {
-			const again = await orca.plugin.request(
+			const again = await askWorker(
 				"task.move",
 				{ ...input, taskIds: failures.map((item: MoveFailure) => item.taskId), force: true },
 				options,

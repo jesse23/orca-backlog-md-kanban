@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { Button, IconButton } from "@backlog/web/components/ui";
 import { INPUT_FIELD } from "@backlog/web/components/ui/controls";
 import { CloseIcon, PlusIcon } from "@backlog/web/components/ui/icons";
+import { askWorker } from "./ask";
 import type { Failure, ListedFolder, Project, Where } from "../src/protocol";
 
 const FOLDERS_PANEL = "board-folders";
@@ -33,7 +34,7 @@ export function FolderList({ folders, projects, onRemoved }: { folders: ListedFo
 	const [refused, setRefused] = useState<string | null>(null);
 	const list = useRef<HTMLUListElement>(null);
 	const remove = async (folder: string) => {
-		const answer = await orca.plugin.request("folder.remove", { folder }).catch(broken);
+		const answer = await askWorker("folder.remove", { folder }).catch(broken);
 		setRefused(answer.ok ? null : answer.message);
 		if (!answer.ok) return;
 		// The button goes with its row, so the keyboard goes on from the field below.
@@ -77,7 +78,7 @@ export function AddFolder({ onAdded }: { onAdded: (where: Partial<Where>) => voi
 		event.preventDefault();
 		if (saving || !folder.trim()) return;
 		setSaving(true);
-		const answer = await orca.plugin.request("folder.add", { folder }).catch(broken);
+		const answer = await askWorker("folder.add", { folder }).catch(broken);
 		setSaving(false);
 		setRefused(answer.ok ? null : answer.message);
 		if (!answer.ok) return;

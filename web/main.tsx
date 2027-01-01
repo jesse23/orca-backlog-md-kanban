@@ -9,6 +9,7 @@ import { AddressBarLocationProvider } from "@backlog/web/contexts/AddressBarLoca
 import { I18nProvider } from "@backlog/web/contexts/I18nContext";
 import { isLocalePreference, matchSupportedLocale } from "@backlog/web/i18n";
 import type { Answer, Board } from "../src/protocol";
+import { askWorker } from "./ask";
 import { BoardPage } from "./BoardPage";
 import { scrollColumnsWhileDragging } from "./dragScroll";
 import { ThemeProvider } from "./swaps/theme";
@@ -41,7 +42,7 @@ const FIRST_BOARD_MS = 2500;
 
 async function start() {
 	const first = await Promise.race([
-		orca.plugin.request("board.load", {}).then((answer: Answer<{ board: Board }>) => (answer.ok ? answer.board : undefined), () => undefined),
+		askWorker("board.load", {}).then((answer: Answer<{ board: Board }>) => (answer.ok ? answer.board : undefined), () => undefined),
 		new Promise<undefined>((resolve) => setTimeout(resolve, FIRST_BOARD_MS)),
 	]);
 	// Orca counts the tab as loaded once it reads its document. The file is only what the tab hangs on: it stays as it is.
