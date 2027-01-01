@@ -10,6 +10,7 @@ import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
 import { applyFilter, countFilters, filterChoices, fitFilter, NO_FILTER, readFilter, toggle, wholeOrder } from '../web/filter'
+import { keepOpenBoard } from '../web/keep'
 import { stateHue, stateParts } from '../web/states'
 
 const command = await findBacklog()
@@ -38,7 +39,7 @@ function temporary(): string {
   made.push(folder)
   return folder
 }
-async function start(folder: string, options: Parameters<typeof mockHost>[0] = {}): Promise<TestWorker> {
+async function start(folder: string | string[], options: Parameters<typeof mockHost>[0] = {}): Promise<TestWorker> {
   worker = await mountWorker(main, { host: mockHost({ settings: { folder }, ...options }) })
   return worker
 }
@@ -73,12 +74,34 @@ test('reads one project of a workspace at a time', async () => {
   assert.deepEqual(column(await load(from, 'b'), 'To Do'), ['In b'])
 })
 
-test('takes one folder per line, each only once', async () => {
+test('loads the folder that an older version saved', async () => {
+  assert.deepEqual(readFolders(undefined), [])
   assert.deepEqual(readFolders(''), [])
-  assert.deepEqual(readFolders('/boards/my garden, old'), [{ set: '/boards/my garden, old', folder: '/boards/my garden, old' }])
-  const both = readFolders(' ~/garden \r\n\n/boards/bakery/\n/boards/bakery\n')
-  assert.deepEqual(both.map((item) => item.set), ['~/garden', '/boards/bakery/'])
-  assert.deepEqual(both.map((item) => item.folder), [join(homedir(), 'garden'), '/boards/bakery'])
+  assert.deepEqual(readFolders(' ~/garden '), [{ set: '~/garden', folder: join(homedir(), 'garden') }])
+  assert.deepEqual(readFolders(['/boards/garden', '/boards/bakery/', '/boards/garden/', 3, ' ']).map((item) => item.folder), ['/boards/garden', '/boards/bakery'])
+  // The manifest no longer declares it, so nothing but the kept value is there.
+  const { contributes, capabilities } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  assert.equal(contributes.settings, undefined)
+  assert.ok(capabilities.some((item: { kind: string }) => item.kind === 'settings:own'))
+  assert.ok(!capabilities.some((item: { kind: string }) => item.kind === 'storage:own'))
+
+  const root = temporary()
+  const [garden, village] = [join(root, 'garden'), join(root, 'village')]
+  project(garden, 'gar', ['Plant'])
+  project(join(village, 'mill'), 'mil', ['Grind'])
+  writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n')
+  const from = await start(village)
+  assert.deepEqual([(await load(from)).project, column(await load(from), 'To Do')], ['mill', ['Grind']])
+  good(await from.request('folder.add', { folder: garden }))
+  assert.deepEqual(from.host.data().settings, { folder: [village, garden] })
+  await from.deactivate()
+
+  // It could be inside a board then. With a second one, the board's own folder takes its place.
+  mkdirSync(join(garden, 'docs/deep'), { recursive: true })
+  const deep = await start(join(garden, 'docs/deep'))
+  assert.deepEqual(column(await load(deep), 'To Do'), ['Plant'])
+  good(await deep.request('folder.add', { folder: village }))
+  assert.deepEqual(deep.host.data().settings, { folder: [garden, village] })
 })
 
 test('shows the projects of several folders in one list', async () => {
@@ -91,7 +114,7 @@ test('shows the projects of several folders in one list', async () => {
   project(join(village, 'inn'), 'inn', [])
   writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n  - inn\n')
   // The mill is named by itself too, and is still there only once.
-  const from = await start([garden, village, join(village, 'mill')].join('\n'))
+  const from = await start([garden, village, join(village, 'mill')])
   const board = await load(from)
   assert.deepEqual(
     board.projects.map(({ folder, id, openTasks }) => [folder, id, openTasks]),
@@ -113,30 +136,159 @@ test('names the folder that failed and loads the others', async () => {
   project(garden, 'gar', ['Plant'])
   project(broken, 'bro', ['Lost'])
   writeFileSync(join(broken, 'backlog/config.yml'), 'statuses: [unclosed\n')
-  const from = await start([gone, broken, 'bakery', garden].join('\n'))
+  const from = await start([gone, broken, garden])
   const board = await load(from, null, gone)
   assert.deepEqual([board.folder, column(board, 'To Do')], [garden, ['Plant']])
-  assert.deepEqual(board.problems.map((problem) => problem.folder), [gone, broken, 'bakery'])
-  const [first, second, third] = board.problems.map((problem) => problem.message)
+  assert.deepEqual(board.folders.map((item) => item.folder), [gone, broken, garden])
+  assert.deepEqual(board.problems.map((problem) => problem.folder), [gone, broken])
+  const [first, second] = board.problems.map((problem) => problem.message)
   assert.match(first as string, /gone does not exist/)
   assert.match(second as string, /broken.*invalid value for "statuses"/)
-  assert.match(third as string, /must be a full path .* this is bakery/)
-  // Back again, and it loads without a change of the setting.
+  // Back again, and it loads without a change of the list.
   project(gone, 'gon', ['Found'])
   assert.deepEqual(column(await load(from, null, gone), 'To Do'), ['Found'])
 
   await from.deactivate()
-  const none = await (await start([broken, 'bakery'].join('\n'))).request('board.load', {})
+  rmSync(gone, { recursive: true })
+  const none = await (await start([broken, gone])).request('board.load', {})
   assert.ok(!none.ok)
-  assert.match(none.message, /statuses[^]*\n.*bakery/)
-  assert.equal(none.setting, [broken, 'bakery'].join('\n'))
+  assert.match(none.message, /statuses[^]*\n.*gone/)
+  assert.deepEqual(none.folders?.map((item) => item.folder), [broken, gone])
+})
+
+test('names the project of a workspace that failed', async () => {
+  const village = temporary()
+  project(join(village, 'mill'), 'mil', ['Grind'])
+  project(join(village, 'inn'), 'inn', ['Paint'])
+  const list = join(village, 'backlog.config.yml')
+  writeFileSync(list, 'projects:\n  - mill\n  - inn\n')
+  const from = await start([village])
+  assert.equal((await load(from, 'mill', village)).project, 'mill')
+  writeFileSync(join(village, 'mill/backlog/config.yml'), 'statuses: [unclosed\n')
+  const broken = await load(from, 'mill', village)
+  assert.equal(broken.project, 'inn')
+  assert.deepEqual(broken.problems.map(({ folder, project }) => [folder, project]), [[village, 'mill']])
+  assert.match(broken.problems[0]?.message as string, /mill.*invalid value for "statuses"/)
+  rmSync(join(village, 'mill'), { recursive: true })
+  assert.match((await load(from, 'mill', village)).problems[0]?.message as string, /mill does not exist/)
+  // The only project is broken: that is no empty board named after the workspace.
+  writeFileSync(list, 'projects:\n  - mill\n')
+  const none = await from.request('board.load', {})
+  assert.ok(!none.ok)
+  assert.match(none.message, /mill does not exist/)
+})
+
+test('keeps the open board when it fails, with a fresh list', () => {
+  const entry = (folder: string, id: string | null, openTasks = 1) => ({ folder, id, name: id ?? folder, openTasks })
+  const info = (where: { folder: string; project: string | null }, projects: object[], problems: object[] = [], folders: string[] = ['/v', '/g']) =>
+    ({ ...where, projects, problems, folders: folders.map((folder) => ({ set: folder, folder })), config: { projectName: where.folder } }) as unknown as Omit<Board, 'cards'>
+  const mill = { folder: '/v', project: 'mill' }
+  const old = info(mill, [entry('/v', 'mill'), entry('/v', 'inn'), entry('/g', null)])
+  const next = (problems: object[]) => info({ folder: '/v', project: 'inn' }, [entry('/v', 'inn', 5), entry('/g', null), entry('/new', null)], problems, ['/v', '/g', '/new'])
+  for (const problem of [{ folder: '/v', project: 'mill', message: 'x' }, { folder: '/v', message: 'x' }]) {
+    const kept = keepOpenBoard(old, next([problem]))
+    assert.ok(kept)
+    assert.deepEqual([kept.folder, kept.project, kept.config.projectName, kept.problems], ['/v', 'mill', '/v', [problem]])
+    assert.deepEqual(kept.projects.map((item) => [item.id ?? item.folder, item.openTasks]), [['inn', 5], ['/g', 1], ['/new', 1], ['mill', 1]])
+    assert.equal(kept.folders.length, 3)
+  }
+  // Another project fails, or the open one is no longer there: then the answer shows.
+  assert.equal(keepOpenBoard(old, next([{ folder: '/v', project: 'other', message: 'x' }])), null)
+  assert.equal(keepOpenBoard(old, next([])), null)
+  assert.equal(keepOpenBoard(old, old), null)
+})
+
+test('adds a folder only when it holds a board, and only once', async () => {
+  const root = temporary()
+  const [garden, bakery, empty, village] = ['garden', 'bakery', 'empty', 'village'].map((name) => join(root, name)) as [string, string, string, string]
+  project(garden, 'gar', ['Plant'])
+  project(bakery, 'bak', ['Bake'])
+  project(join(village, 'mill'), 'mil', ['Grind'])
+  writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n')
+  mkdirSync(empty)
+  const from = await start([])
+  for (const [folder, said] of [[empty, /no Backlog\.md board in .*empty/], [join(root, 'gone'), /gone does not exist/], ['bakery', /full path/], [' ', /Type a folder/]] as const) {
+    const refused = await from.request('folder.add', { folder })
+    assert.ok(!refused.ok)
+    assert.match(refused.message, said)
+  }
+  assert.deepEqual(from.host.data().settings, { folder: [] })
+  const add = async (folder: string) => good(await from.request('folder.add', { folder })).where
+  assert.deepEqual(await add(` ${garden} `), { folder: garden })
+  const where = await add(bakery)
+  const { board } = good(await from.request('board.load', where))
+  assert.deepEqual([board.folder, board.projects.length], [bakery, 2])
+  await add(village)
+  // The same again, by another spelling, by a link, and as a project of a workspace that is there.
+  symlinkSync(garden, join(root, 'link'))
+  assert.deepEqual(await add(`${garden}/`), { folder: garden })
+  assert.deepEqual(await add(join(root, 'link')), { folder: garden })
+  assert.deepEqual(await add(join(village, 'mill')), { folder: village, project: 'mill' })
+  assert.deepEqual(from.host.data().settings, { folder: [garden, bakery, village] })
+})
+
+test('adds folders that come at the same time one after the other', async () => {
+  const root = temporary()
+  const folders = ['garden', 'bakery'].map((name) => join(root, name))
+  for (const folder of folders) project(folder, 'one', ['First'])
+  const from = await start([])
+  for (const answer of await Promise.all(folders.map((folder) => from.request('folder.add', { folder })))) good(answer)
+  assert.deepEqual(from.host.data().settings, { folder: folders })
+})
+
+test('takes no folder inside a board for a board of its own', async () => {
+  const garden = join(temporary(), 'garden')
+  project(garden, 'gar', ['Plant'])
+  const deep = join(garden, 'docs/deep')
+  mkdirSync(deep, { recursive: true })
+  const from = await start([garden, deep])
+  const board = await load(from, null, deep)
+  assert.deepEqual([board.folder, board.projects.length], [garden, 1])
+  assert.match(board.problems[0]?.message as string, /no Backlog\.md board in .*deep itself/)
+  good(await from.request('folder.remove', { folder: deep }))
+  const refused = await from.request('folder.add', { folder: deep })
+  assert.ok(!refused.ok)
+  assert.match(refused.message, /deep itself\. It is inside the one of .*garden\./)
+})
+
+test('takes a folder off the list and leaves its files alone', async () => {
+  const root = temporary()
+  const [garden, village, gone] = [join(root, 'garden'), join(root, 'village'), join(root, 'gone')]
+  project(garden, 'gar', ['Plant'])
+  for (const name of ['mill', 'inn']) project(join(village, name), name, ['First'])
+  writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n  - inn\n')
+  const from = await start([garden, village, gone])
+  const files = () => readdirSync(root, { recursive: true }).map(String).sort()
+  const before = files()
+  const remove = async (folder: string) => good(await from.request('folder.remove', { folder })).folders.map((item) => item.folder)
+  assert.deepEqual(await remove(gone), [garden, village])
+  assert.deepEqual((await load(from, 'inn', village)).problems, [])
+  assert.deepEqual(await remove(village), [garden])
+  const board = await load(from, 'inn', village)
+  assert.deepEqual([board.folder, board.projects.length], [garden, 1])
+  assert.deepEqual(await remove(garden), [])
+  const none = await from.request('board.load', {})
+  assert.ok(!none.ok && none.code === 'no-folder')
+  assert.deepEqual(none.folders, [])
+  assert.deepEqual(files(), before)
+})
+
+test('tells the other page when the list of folders changes', async () => {
+  const garden = temporary()
+  project(garden, 'gar', ['Plant'])
+  const from = await start([])
+  good(await from.request('folder.add', { folder: garden }))
+  assert.equal(from.posts.at(-1)?.event, 'board.changed')
+  const before = from.posts.length
+  good(await from.request('folder.remove', { folder: garden }))
+  assert.ok(from.posts.length > before)
 })
 
 test('moves a card only in its own board when two boards look the same', async () => {
   const root = temporary()
   const [north, south] = [join(root, 'north'), join(root, 'south')]
   for (const folder of [north, south]) project(folder, 'garden', ['First', 'Second'])
-  const from = await start(`${north}\n${south}`)
+  const from = await start([north, south])
   const [card, other] = (await load(from, null, south)).cards as [Card, Card]
   assert.deepEqual((await load(from, null, north)).cards.map((item) => item.id), [card.id, other.id])
   const before = cardFile(north, card.id)
@@ -157,12 +309,12 @@ test('tells projects of the same name apart by their folders', () => {
   assert.deepEqual(placesOf([at('Garden', '/garden'), at('Garden', '/old/garden')]), ['garden', 'old/garden'])
 })
 
-test('touches no folder that is not in the setting', async () => {
+test('touches no folder that is not on the list', async () => {
   const root = temporary()
   const [garden, bakery] = [join(root, 'garden'), join(root, 'bakery')]
   project(garden, 'gar', ['Plant'])
   project(bakery, 'bak', ['Bake'])
-  const from = await start(garden)
+  const from = await start([garden])
   const where = { folder: bakery, project: null }
   for (const refused of [
     await from.request('task.view', { ...where, id: 'BAK-1' }),
@@ -289,7 +441,7 @@ test('follows changes in every folder, not only in the open one', async () => {
   project(village, 'vil', [])
   project(join(village, 'mill'), 'mil', ['Grind'])
   backlog(village, 'workspace', 'add', 'mill')
-  const from = await start(`${garden}\n${village}`)
+  const from = await start([garden, village])
   for (const [open, changed] of [[garden, join(village, 'mill')], [village, garden]] as const) {
     await load(from, open === garden ? null : 'mill', open)
     await new Promise((resolve) => setTimeout(resolve, 500))
@@ -299,6 +451,37 @@ test('follows changes in every folder, not only in the open one', async () => {
     assert.ok(from.posts.length > before, `a change in ${changed} was not seen`)
   }
   assert.deepEqual((await load(from)).projects.map((item) => item.openTasks), [2, 2])
+})
+
+test('goes on watching around a broken folder, and sees the repair', async () => {
+  const village = temporary()
+  const mill = join(village, 'mill')
+  project(mill, 'mil', ['Grind'])
+  project(village, 'vil', ['Meet'])
+  const config = join(village, 'backlog/config.yml')
+  const sound = readFileSync(config, 'utf8')
+  const from = await start([village, mill])
+  await load(from)
+  const seen = async (change: () => void) => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    const before = from.posts.length
+    change()
+    for (let tries = 0; tries < 30 && from.posts.length === before; tries++) await new Promise((resolve) => setTimeout(resolve, 100))
+    return from.posts.length > before
+  }
+  assert.ok(await seen(() => writeFileSync(config, 'statuses: [unclosed\n')), 'the break')
+  assert.equal((await load(from)).problems.length, 1)
+  await load(from)
+  assert.ok(await seen(() => backlog(mill, 'task', 'create', 'Another')), 'a change in the healthy board')
+  await load(from)
+  assert.ok(await seen(() => writeFileSync(config, sound)), 'the repair')
+  assert.deepEqual((await load(from)).problems, [])
+  // Another folder in its place is watched too.
+  rmSync(mill, { recursive: true })
+  await load(from)
+  project(mill, 'mil', ['New'])
+  await load(from)
+  assert.ok(await seen(() => backlog(mill, 'task', 'create', 'Newer')), 'a change in the new folder')
 })
 
 test('finds the command as npm and as Bun install it, and says when there is none', async () => {
@@ -332,26 +515,12 @@ test('says what is wrong with the folder', async () => {
   const from = await start('')
   const none = await from.request('board.load', {})
   assert.ok(!none.ok && none.code === 'no-folder')
-  const refused = await from.request('board.setFolder', { folder: empty })
+  await from.deactivate()
+  const refused = await (await start(empty)).request('board.load', {})
   assert.ok(!refused.ok && refused.code === 'bad-folder')
-  assert.deepEqual(from.host.data().settings, { folder: '' })
+  assert.match(refused.message, /no Backlog\.md board/)
 })
 
-test('saves several folders only when each one holds a board', async () => {
-  const root = temporary()
-  const [garden, bakery, empty] = ['garden', 'bakery', 'empty'].map((name) => join(root, name)) as [string, string, string]
-  project(garden, 'gar', ['Plant'])
-  project(bakery, 'bak', ['Bake'])
-  mkdirSync(empty)
-  const from = await start('')
-  const refused = await from.request('board.setFolder', { folder: `${garden}\n${empty}\n${root}/gone` })
-  assert.ok(!refused.ok)
-  assert.match(refused.message, /no Backlog\.md board in .*empty\.\n.*gone does not exist/)
-  assert.deepEqual(from.host.data().settings, { folder: '' })
-  good(await from.request('board.setFolder', { folder: `\n ${garden} \n\n${bakery}\n` }))
-  assert.deepEqual(from.host.data().settings, { folder: `${garden}\n${bakery}` })
-  assert.equal((await load(from)).projects.length, 2)
-})
 
 test('opens the tab in the focused workspace and keeps its file out of Git', async () => {
   const workspace = temporary()

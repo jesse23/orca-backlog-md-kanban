@@ -36,19 +36,14 @@ orca plugin install jesse23/orca-backlog-md-kanban
 Orca shows what the plugin may do and asks before it runs it.
 
 1. Open **Backlog.md** in the right sidebar.
-2. Type the folder of your project, the one that holds `backlog`, or of a Backlog.md workspace. A full path, or one that starts with `~/`. For several, put each on a line of its own. You can change them later in Settings, under Plugins.
+2. Type the folder of your project, the one that holds `backlog`, or of a Backlog.md workspace. A full path, or one that starts with `~/`.
 3. For more room, run **Backlog.md Kanban: Open** from the command palette. This opens the same board in a tab.
 
 ### Several boards
 
-**Board folders** in Settings, under Plugins, takes one folder per line:
+The folder button at the top of the board opens the list of your board folders. Type another folder there, such as `~/bakery`, and press **+** to add it; **×** takes one off the list and leaves its files alone. The name at the top then opens a list of all their projects.
 
-```text
-~/garden
-~/bakery
-```
-
-The name at the top of the board then opens a list of all their projects. Each card stays in the folder it came from, also when two boards have the same name or the same card IDs. If a folder is missing or broken, the board names it and shows the others. A setting with one folder from an older version works as it is.
+Each card stays in the folder it came from, also when two boards have the same name or the same card IDs. If a folder is missing or broken, the board names it and shows the others. The folder you chose in an older version is on the list already.
 
 If the board says that it can't find `backlog`, make sure that the command works in a new terminal, then press **Retry**.
 
@@ -58,7 +53,7 @@ A plugin with a worker runs as you: Orca doesn't lock it into a sandbox, so it c
 
 | Orca asks for | Used for |
 |---------------|----------|
-| Its own settings | To remember the board folders |
+| Its own settings | To remember the list of board folders |
 | Read your workspaces | To find the workspace that you open the tab from |
 | Open files in your workspaces | To open the tab |
 

@@ -1,7 +1,7 @@
 // Tells when the files of a board change, whoever changed them.
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 
 const SETTLE_MS = 150
 /** An open board asks every minute. A folder nobody asked about for this long is no longer watched. */
@@ -19,44 +19,60 @@ async function recordFolder(project: string): Promise<string> {
   return project
 }
 
+/** What lies beside the record folder and matters: the config of a project or workspace, and the record folder itself. */
+const BESIDE = new Set(['backlog.config.yml', 'backlog', '.backlog'])
+/** Tells a folder from another one that took its place, which an old watch does not see. */
+const markOf = (folder: string) => stat(folder).then(({ ino, birthtimeMs }) => `${folder} ${ino} ${birthtimeMs}`)
+
+type Watch = { mark: string; watchers: FSWatcher[]; forget: ReturnType<typeof setTimeout> }
+
 export class Watches {
-  private readonly open = new Map<string, { watcher: FSWatcher; forget: ReturnType<typeof setTimeout> }>()
+  private readonly open = new Map<string, Watch>()
   private settle: ReturnType<typeof setTimeout> | undefined
+  private closed = false
 
   constructor(private readonly onChange: () => void) {}
 
-  /** Watches a project's records, or keeps watching them. */
+  /** Watches a project's or workspace's files, or keeps watching them. Also a broken one's: that is how its repair shows. */
   async keep(project: string): Promise<void> {
+    const folder = await recordFolder(project)
+    const mark = await Promise.all([markOf(project), markOf(folder)]).then(
+      (marks) => marks.join('\n'),
+      (error) => {
+        this.drop(project)
+        throw error
+      }
+    )
+    if (this.closed) return
     const known = this.open.get(project)
-    if (known) {
+    if (known?.mark === mark) {
       known.forget.refresh()
       return
     }
-    const folder = await recordFolder(project)
-    if (this.open.has(project)) return
-    // Without a record folder only the project folder itself is watched, never a whole repository.
-    const watcher = watch(folder, { recursive: folder !== project }, () => {
+    this.drop(project)
+    const changed = () => {
       clearTimeout(this.settle)
       this.settle = setTimeout(this.onChange, SETTLE_MS)
-    })
-    watcher.on('error', () => this.drop(project))
-    this.open.set(project, { watcher, forget: setTimeout(() => this.drop(project), FORGET_MS) })
-  }
-
-  /** Lets go of a folder that failed. If it comes back, it may be another one, which the old watch does not see. */
-  leave(folder: string): void {
-    for (const project of [...this.open.keys()]) if (project === folder || project.startsWith(folder + sep)) this.drop(project)
+    }
+    const watchers: FSWatcher[] = []
+    const open: Watch = { mark, watchers, forget: setTimeout(() => this.drop(project), FORGET_MS) }
+    this.open.set(project, open)
+    // Of the project folder only what belongs to the board counts, never a whole repository.
+    watchers.push(watch(project, (_, name) => (name === null || BESIDE.has(name)) && changed()))
+    if (folder !== project) watchers.push(watch(folder, { recursive: true }, changed))
+    for (const watcher of watchers) watcher.on('error', () => this.open.get(project) === open && this.drop(project))
   }
 
   private drop(project: string): void {
     const known = this.open.get(project)
     if (!known) return
     clearTimeout(known.forget)
-    known.watcher.close()
+    for (const watcher of known.watchers) watcher.close()
     this.open.delete(project)
   }
 
   close(): void {
+    this.closed = true
     clearTimeout(this.settle)
     for (const project of [...this.open.keys()]) this.drop(project)
   }

@@ -22,20 +22,36 @@ Backlog.md's own, in Orca's side panel or in a tab.
 
 ### Several folders
 
-- **S26** The setting takes one folder per line, each a single project or a workspace. All their projects stand in one list
-  to pick from. A setting with one folder works as it always did.
+- **S26** Each folder is a single project or a workspace. All their projects stand in one list to pick from. The one folder
+  that an older version saved loads as it is.
   Test: `shows the projects of several folders in one list`
-  Test: `takes one folder per line, each only once`
-- **S27** A folder that is missing or broken is named above the board, with the reason. The others load.
+  Test: `loads the folder that an older version saved`
+- **S27** A folder, or a project of a workspace, that is missing or broken is named above the board, with the whole reason. The
+  others load.
   Test: `names the folder that failed and loads the others`
-- **S28** When the folder of the open board fails, that board stays as it was, with the reason above it, until another is picked.
-  By hand: with two folders, rename the open one; within a minute the reason shows and the cards stay. Name it back; the reason goes.
+  Test: `names the project of a workspace that failed`
+- **S28** When the open board fails, it stays as it was, with the reason above it, until another is picked. The list of boards
+  goes on following changes.
+  Test: `keeps the open board when it fails, with a fresh list`
 - **S29** A card is opened and moved in the board it belongs to, also when another has the same name, prefix and card IDs.
   The list then says where each of them is.
   Test: `moves a card only in its own board when two boards look the same`
   Test: `tells projects of the same name apart by their folders`
-- **S30** Only folders of the setting are read or changed, whatever a page asks for.
-  Test: `touches no folder that is not in the setting`
+- **S30** Only folders on the list are read or changed, whatever a page asks for.
+  Test: `touches no folder that is not on the list`
+- **S31** A button in the header adds a folder. It is saved only when it holds a board itself; if not, the form says why and keeps
+  what was typed. The new board then shows. A folder that is there already is shown, not added twice.
+  Test: `adds a folder only when it holds a board, and only once`
+  Test: `adds folders that come at the same time one after the other`
+  Test: `takes no folder inside a board for a board of its own`
+- **S32** The same button opens the list of folders, each with a button that takes it off, also one that is missing or broken. A
+  workspace goes as a whole. No file is touched. If its board was open, another one shows, or the first form.
+  Test: `takes a folder off the list and leaves its files alone`
+- **S33** The side panel and the tab follow each other when the list changes.
+  Test: `tells the other page when the list of folders changes`
+- **S34** Adding and removing works by keyboard, at 320 px, and when no folder loads.
+  By hand: at 320 px, reach the button with Tab, add a folder with Enter, take one off with Space, close with Escape. Then
+  rename all listed folders and reload: the form lists them, and they can be taken off.
 
 ### Moving cards
 
@@ -59,6 +75,9 @@ Backlog.md's own, in Orca's side panel or in a tab.
   This holds for every loaded folder, so the counts in the list of projects follow too.
   Test: `tells the board when the command line changed a task`
   Test: `follows changes in every folder, not only in the open one`
+- **S35** A broken folder keeps being watched, and so do the healthy boards inside it. When it is repaired, the board shows by
+  itself.
+  Test: `goes on watching around a broken folder, and sees the repair`
 - **S13** A panel that was hidden is up to date when it is shown again, however long that was.
   By hand: hide the panel for more than three minutes, create a task with `backlog`, show the panel; the task is there.
 
@@ -94,10 +113,9 @@ Backlog.md's own, in Orca's side panel or in a tab.
   Test: `finds the command as npm and as Bun install it, and says when there is none`
 - **S22** A version of Backlog.md that answers in another format is named, with what to do.
   Test: `says when Backlog.md is too old or too new`
-- **S23** Without a folder, or when none of them holds a board, the board says so and asks for them, one per line, starting
-  from what is set. It saves them only when each one holds a board.
+- **S23** Without a folder, the board asks for one. When none of the folders loads, it says why for each, and they can be
+  taken off there.
   Test: `says what is wrong with the folder`
-  Test: `saves several folders only when each one holds a board`
 
 ## Limits
 

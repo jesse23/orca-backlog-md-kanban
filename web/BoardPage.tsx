@@ -1,5 +1,5 @@
 // The board page of the side panel and the tab: Backlog.md's page header, board and task panel, fed by the plugin's worker.
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "@backlog/types";
 import { createTaskHierarchy } from "@backlog/utils/task-subtasks";
 import { createStatusResolver, getTerminalStatus } from "@backlog/utils/terminal-status";
@@ -22,21 +22,23 @@ import { sortTasksForStatus } from "@backlog/web/lib/lanes";
 import type { TaskNesting } from "@backlog/web/lib/task-nesting";
 import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
-import type { Board as BoardData, Failure, Where } from "../src/protocol";
+import { type Board as BoardData, type Failure, isAt, type ListedFolder, type Where } from "../src/protocol";
 import { ActiveFilters, ClearFilters, FilterButton, FilterPanel } from "./BoardFilter";
+import { AddFolder, FolderList, FoldersButton, FoldersPanel } from "./BoardFolders";
 import { BoardHeader } from "./BoardHeader";
 import { BoardClient } from "./client";
 import { applyFilter, type BoardFilter, countFilters, filterChoices, fitFilter, readFilter, toggle, wholeOrder } from "./filter";
 import { stateParts } from "./states";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
-import { inPanel, isAt, keepView, restoreScroll, savedWhere, type SavedView } from "./view";
+import { keepOpenBoard } from "./keep";
+import { inPanel, keepView, restoreScroll, savedWhere, type SavedView } from "./view";
 
 /** Also keeps the worker and its folder watch alive, and finds what a watch cannot see, such as other Git branches. */
 const REFRESH_MS = 60_000;
 const NO_TASKS: Task[] = [];
 
-type BoardInfo = Omit<BoardData, "cards">;
+export type BoardInfo = Omit<BoardData, "cards">;
 const infoOf = ({ cards: _, ...info }: BoardData): BoardInfo => info;
 /** One text for the folder and project of a board, to compare it by. */
 const keyOf = ({ folder, project }: Where) => JSON.stringify([folder, project]);
@@ -70,18 +72,25 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 					again.current = true;
 					continue;
 				}
+				const old = onScreen.current;
 				if (!answer.ok) {
 					setFailure(answer);
+					// The folder of this board was taken off the list, here or in the other page.
+					if (old && answer.folders && !answer.folders.some((item: ListedFolder) => item.folder === old.folder)) {
+						wanted.current = undefined;
+						onScreen.current = null;
+						setBoard(null);
+						setTasks(NO_TASKS);
+					}
 					continue;
 				}
 				const { cards } = answer.board;
 				const rest = infoOf(answer.board);
 				setFailure(null);
-				const old = onScreen.current;
-				// The folder of this board fails, and the worker answered with another one. Nobody picked that, so this one stays.
-				if (old && asked && isAt(asked, old) && !isAt(old, rest) && rest.problems.some((problem) => problem.folder === old.folder)) {
-					onScreen.current = { ...old, problems: rest.problems };
-					setBoard(onScreen.current);
+				const kept = old && asked && isAt(asked, old) ? keepOpenBoard(old, rest) : null;
+				if (kept) {
+					onScreen.current = kept;
+					setBoard((current) => (deepEqual(current, kept) ? current : kept));
 					continue;
 				}
 				wanted.current = { folder: rest.folder, project: rest.project };
@@ -109,7 +118,7 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 		};
 	}, [refresh]);
 
-	const choose = useCallback((next: Where) => {
+	const choose = useCallback((next: Partial<Where>) => {
 		wanted.current = next;
 		setTasks(NO_TASKS);
 		void refresh();
@@ -164,6 +173,8 @@ function useFilter(saved: SavedView, board: BoardInfo | null, tasks: Task[]) {
 export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardData }) {
 	const { t } = useI18n();
 	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(savedWhere(saved), first);
+	const navigate = useNavigate();
+	const [foldersOpen, setFoldersOpen] = useState(false);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
 	const folder = board?.folder ?? "";
 	const project = board?.project ?? null;
@@ -201,6 +212,13 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 	const wide = useWide();
 	const beside = !inPanel && wide;
 	const closeFilter = useCallback(() => setFilterOpen(false), [setFilterOpen]);
+	const closeFolders = useCallback(() => setFoldersOpen(false), []);
+	const folders = failure?.folders ?? board?.folders ?? [];
+	const show = (where: Partial<Where>) => {
+		navigate("/board", { replace: true });
+		keepView({ left: 0, tops: {} });
+		choose(where);
+	};
 	const filterPanel = board && filterOpen && (
 		<FilterPanel filter={filter} onChange={setFilter} choices={choices} beside={beside} onClose={closeFilter} />
 	);
@@ -209,7 +227,6 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 		return new Map(tasks.map((task) => [taskMotionKey(task.id), resolve(task.status)]));
 	}, [tasks, config]);
 	const openTask = useOpenTask();
-	const navigate = useNavigate();
 	const location = useAddressBarLocation();
 	const routeError = readTaskRouteState(location.state).taskRouteError;
 
@@ -225,9 +242,11 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 		if (moved) navigate("/board", { replace: true });
 	}, [board, folder, project, navigate]);
 	const shown = Boolean(board);
+	// Nothing to hang on without a board; it must not open by itself with the next one.
+	useEffect(() => (shown ? undefined : closeFolders()), [shown, closeFolders]);
 	useEffect(() => (shown ? restoreScroll(saved) : undefined), [shown, saved]);
 
-	if (failure && !board) return <NoBoard failure={failure} onRetry={refresh} />;
+	if (failure && !board) return <NoBoard failure={failure} onRetry={refresh} onAdded={choose} />;
 
 	const terminal = getTerminalStatus(statuses);
 	const resolve = createStatusResolver(statuses);
@@ -247,22 +266,50 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 								filtered={filtered}
 								done={done}
 								parts={parts}
-								action={tasks.length > 0 && <FilterButton filter={filter} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} />}
-								popover={!beside && filterPanel}
-								onProject={(where) => {
-									navigate("/board", { replace: true });
-									keepView({ left: 0, tops: {} });
-									choose(where);
-								}}
+								action={
+									board && (
+										<>
+											<FoldersButton
+												open={foldersOpen}
+												onToggle={() => {
+													// Both open at the same place.
+													if (!beside) closeFilter();
+													setFoldersOpen(!foldersOpen);
+												}}
+											/>
+											{tasks.length > 0 && (
+												<FilterButton
+													filter={filter}
+													open={filterOpen}
+													onToggle={() => {
+														closeFolders();
+														setFilterOpen(!filterOpen);
+													}}
+												/>
+											)}
+										</>
+									)
+								}
+								popover={
+									foldersOpen ? (
+										<FoldersPanel folders={folders} projects={board?.projects ?? []} onAdded={show} onRemoved={refresh} onClose={closeFolders} />
+									) : (
+										!beside && filterPanel
+									)
+								}
+								onProject={show}
 							>
 								<ActiveFilters filter={filter} onChange={setFilter} />
-								{board?.problems.map(({ folder, message }) => (
-									<p key={folder + message} role="alert" className="max-h-24 overflow-y-auto rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked wrap-anywhere">
-										{message}
-									</p>
-								))}
+								{!failure && board && board.problems.length > 0 && (
+									// Whole reasons, but never so many that no board is left.
+									<div role="alert" className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked wrap-anywhere">
+										{board.problems.map(({ folder, message }) => (
+											<p key={folder + message}>{message}</p>
+										))}
+									</div>
+								)}
 								{failure && (
-									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
+									<p role="alert" className="max-h-[50vh] overflow-y-auto rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked whitespace-pre-line wrap-anywhere">
 										{failure.message}
 									</p>
 								)}
@@ -395,55 +442,37 @@ function OpenTask({ version, onRefresh, tasks, statuses, priorities, types, date
 	);
 }
 
-/** Before there is a board: why, and what to do. A field for its folders, the same one as in Orca's Settings, unless the command is the trouble. */
-function NoBoard({ failure, onRetry }: { failure: Failure; onRetry: () => Promise<void> }) {
+/** Before there is a board: why, and what to do. A field for a folder and the ones that fail, unless the command is the trouble. */
+function NoBoard({ failure, onRetry, onAdded }: { failure: Failure; onRetry: () => Promise<void>; onAdded: (where: Partial<Where>) => void }) {
 	const { t } = useI18n();
-	const [folder, setFolder] = useState(failure.setting ?? "");
-	const [refused, setRefused] = useState<string | null>(null);
-	const save = async (event: FormEvent) => {
-		event.preventDefault();
-		const answer = await orca.plugin
-			.request("board.setFolder", { folder })
-			.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
-		setRefused(answer.ok ? null : answer.message);
-		if (answer.ok) await onRetry();
-	};
 	const first = failure.code === "no-folder";
 	const command = failure.code === "no-backlog" || failure.code === "old-backlog";
 	return (
-		<main className="flex h-full items-center justify-center p-8">
-			<form onSubmit={(event) => void save(event)} className="flex w-full max-w-md flex-col gap-3">
+		<main className="flex h-full flex-col overflow-y-auto p-6">
+			<div className="m-auto flex w-full max-w-md flex-col gap-3">
 				<p className="font-medium text-ink">
-					{first ? "Choose your board folders" : command ? "Backlog.md is needed" : t("tasks.failedToLoad")}
+					{first ? "Choose a board folder" : command ? "Backlog.md is needed" : t("tasks.failedToLoad")}
 				</p>
-				<p role="alert" className="text-sm text-ink-2 whitespace-pre-line wrap-anywhere">
-					{refused ?? (first ? "One per line: a single project or a Backlog.md workspace." : failure.message)}
+				<p role={first ? undefined : "alert"} className="text-sm text-ink-2 whitespace-pre-line wrap-anywhere">
+					{first ? "The folder of a project with a Backlog.md board, or of a Backlog.md workspace. You can add more later." : failure.message}
 				</p>
-				{command ? (
+				{command && (
 					<p className="text-sm text-ink-2">
 						<a href="https://github.com/MrLesk/Backlog.md#readme" className="text-ink underline underline-offset-2">How to install Backlog.md</a>
 					</p>
-				) : (
-					<textarea
-						aria-label="Board folders, one per line"
-						value={folder}
-						onChange={(event) => setFolder(event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || !folder.trim()) return;
-							event.preventDefault();
-							event.currentTarget.form?.requestSubmit();
-						}}
-						rows={3}
-						spellCheck={false}
-						placeholder="~/my-project"
-						className="resize-y rounded-control border border-line bg-surface px-2.5 py-2 text-sm text-ink placeholder:text-ink-3 focus-ring"
-					/>
 				)}
-				<div className="flex gap-2">
-					{!command && <Button variant="primary" disabled={!folder.trim()} type="submit">{t("common.save")}</Button>}
-					{!first && <Button variant={command ? "primary" : "secondary"} type="button" onClick={() => void onRetry()}>{t("common.retry")}</Button>}
-				</div>
-			</form>
+				{!first && (
+					<div>
+						<Button variant={command ? "primary" : "secondary"} type="button" onClick={() => void onRetry()}>{t("common.retry")}</Button>
+					</div>
+				)}
+				{!command && (
+					<>
+						{Boolean(failure.folders?.length) && <FolderList folders={failure.folders ?? []} projects={[]} onRemoved={onRetry} />}
+						<AddFolder onAdded={onAdded} />
+					</>
+				)}
+			</div>
 		</main>
 	);
 }

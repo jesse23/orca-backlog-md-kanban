@@ -91,20 +91,33 @@ const scope = (project: string | null) => (project === null ? [] : [`--project=$
 
 export type WorkspaceProject = Omit<Project, 'folder' | 'place'> & { path: string; statuses: string[] }
 
-/** The projects of a workspace, or none for a folder that is a single project. */
-export async function listProjects(command: string, folder: string): Promise<WorkspaceProject[]> {
+/** What a workspace holds: the projects that can be read, and for the others why not. */
+export type Workspace = { projects: WorkspaceProject[]; failed: { id: string; name: string; path: string; message: string }[] }
+
+/** The projects of a workspace, or none at all for a folder that is a single project. */
+export async function listProjects(command: string, folder: string): Promise<Workspace> {
   const { projects } = await readJson(command, folder, ['workspace', 'list'])
   const total = (item: any) => Object.values<number>(item.statusCounts ?? {}).reduce((sum, count) => sum + count, 0)
-  return projects
-    // The workspace folder itself is a project too. It is only offered when it has tasks of its own.
-    .filter((item: any) => item.hasOwnRecords && (item.id !== '.' || projects.length === 1 || total(item) > 0))
-    .map((item: any) => ({
-      id: item.id,
-      name: item.name ?? item.id,
-      openTasks: item.openTasks ?? 0,
-      path: item.path,
-      statuses: Object.keys(item.statusCounts ?? {})
-    }))
+  return {
+    projects: projects
+      // The workspace folder itself is a project too. It is only offered when it has tasks of its own.
+      .filter((item: any) => !item.error && item.hasOwnRecords && (item.id !== '.' || projects.length === 1 || total(item) > 0))
+      .map((item: any) => ({
+        id: item.id,
+        name: item.name ?? item.id,
+        openTasks: item.openTasks ?? 0,
+        path: item.path,
+        statuses: Object.keys(item.statusCounts ?? {})
+      })),
+    failed: projects
+      .filter((item: any) => item.error)
+      .map((item: any) => ({
+        id: item.id,
+        name: item.name ?? item.id,
+        path: item.path,
+        message: /^ENOENT\b/.test(item.error) ? `The folder ${item.path} does not exist.` : String(item.error)
+      }))
+  }
 }
 
 /** `config list` has no JSON: lines such as `statuses: [To Do, Done]`. */

@@ -17,7 +17,7 @@ interface BoardHeaderProps {
 	/** The cards of each state, also of those that a filter hides. */
 	parts: StatePart[];
 	onProject: (where: Where) => void;
-	/** The filter's button, at the end of the row. */
+	/** The buttons at the end of the row. */
 	action?: ReactNode;
 	/** What opens over the board from the row. */
 	popover?: ReactNode;
@@ -84,11 +84,11 @@ export function BoardHeader({ board, count, shown, filtered, done, parts, onProj
 						</span>
 					)}
 				</div>
-				<div className="ml-auto flex shrink-0 items-center gap-2">
+				<div className="ml-auto flex shrink-0 items-center gap-1.5">
 					{count > 0 && (
 						<div
 							role="img"
-							className={`flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2 ${filtered ? "max-sm:hidden" : ""}`}
+							className={`flex shrink-0 items-center gap-2 font-mono text-xs text-ink-2 ${filtered || project?.place ? "max-sm:hidden" : ""}`}
 							aria-label={t("common.percentCompleted", { percent, done, total: count })}
 						>
 							<StateBar parts={parts} statuses={board?.config.statuses ?? []} className="h-1.5 w-40 overflow-hidden rounded-[3px] max-sm:hidden" />

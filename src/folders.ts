@@ -1,42 +1,54 @@
-// The board folders of the setting: how its text is read, and how projects from several folders are told apart.
-import { realpath, stat } from 'node:fs/promises'
+// The list of board folders: how it is kept, what counts as one, and how projects from several folders are told apart.
+import { access, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, resolve } from 'node:path'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { BoardError } from './cli'
+import type { ListedFolder } from './protocol'
 
-/** `set` is what the person wrote, `folder` the full path. */
-export type Folder = { set: string; folder: string }
-
-/** One folder per line. Empty lines and a folder named twice don't count. */
-export function readFolders(text: string): Folder[] {
-  const folders = new Map<string, Folder>()
-  for (const line of text.split(/[\r\n]+/)) {
-    const set = line.trim()
-    if (!set) continue
-    const full = set.replace(/^~(?=$|[\\/])/, homedir())
-    // One that is no full path stays as it is, for checkFolder to refuse.
-    const folder = isAbsolute(full) ? resolve(full) : full
-    if (!folders.has(folder)) folders.set(folder, { set, folder })
-  }
-  return [...folders.values()]
+export function toFolder(text: string): ListedFolder {
+  const set = text.trim()
+  const full = set.replace(/^~(?=$|[\\/])/, homedir())
+  // One that is no full path stays as it is, for checkFolder to refuse.
+  return { set, folder: isAbsolute(full) ? resolve(full) : full }
 }
 
-export async function checkFolder({ set, folder }: Folder): Promise<void> {
+/** The kept value: a list, or the text with one folder that older versions saved. */
+export function readFolders(kept: unknown): ListedFolder[] {
+  const texts = (Array.isArray(kept) ? kept : [kept]).filter((item): item is string => typeof item === 'string' && item.trim() !== '')
+  const folders = texts.map(toFolder)
+  return folders.filter((item, index) => folders.findIndex((other) => other.folder === item.folder) === index)
+}
+
+export async function checkFolder({ set, folder }: ListedFolder): Promise<void> {
   if (!isAbsolute(folder)) throw new BoardError('bad-folder', `A board folder must be a full path or start with ~/, and this is ${set}.`)
   if (!(await stat(folder).then((entry) => entry.isDirectory(), () => false))) {
     throw new BoardError('bad-folder', `The board folder ${set} does not exist.`)
   }
 }
 
+/** The files that make a folder a board of its own. */
+const CONFIGS = ['backlog.config.yml', 'backlog/config.yml', 'backlog/config.yaml', '.backlog/config.yml', '.backlog/config.yaml', 'backlog.json']
+const exists = (path: string) => access(path).then(() => true, () => false)
+
+/** The folder whose board `backlog` finds from `folder`: itself or one above it. Itself too when none is found. */
+export async function boardRoot(folder: string): Promise<string> {
+  for (let at = folder; ; at = dirname(at)) {
+    if ((await Promise.all(CONFIGS.map((name) => exists(join(at, name))))).includes(true)) return at
+    if (dirname(at) === at) return folder
+  }
+}
+
 /** The reason, with the folder in front unless it names it already. */
-export const naming = ({ set, folder }: Folder, message: string) =>
+export const naming = ({ set, folder }: ListedFolder, message: string) =>
   message.includes(set) || message.includes(folder) ? message : `${set}: ${message}`
 
 /** A project may be listed by itself and in a workspace too. The first one stays. */
 export async function withoutRepeats<T extends { path: string }>(projects: T[]): Promise<T[]> {
-  const real = await Promise.all(projects.map((item) => realpath(item.path).catch(() => item.path)))
+  const real = await Promise.all(projects.map((item) => realPath(item.path)))
   return projects.filter((_, index) => real.indexOf(real[index] as string) === index)
 }
+
+export const realPath = (path: string) => realpath(path).catch(() => path)
 
 /** For each project that shares its name: as much of the end of its path as tells it from the others. */
 export function placesOf(projects: { name: string; path: string }[]): (string | undefined)[] {

@@ -24,9 +24,6 @@ export type SavedView = {
 
 /** The board a view was of, if it says. */
 export const savedWhere = ({ folder, project }: SavedView): Partial<Where> | undefined => (project === undefined ? undefined : { folder, project });
-/** Whether `board` is the one that was asked for. */
-export const isAt = (asked: Partial<Where>, board: Where) =>
-	asked.project === board.project && (asked.folder === undefined || asked.folder === board.folder);
 
 const KEY = "panel-view";
 let view: SavedView = {};

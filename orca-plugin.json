@@ -25,18 +25,7 @@
     "customEditors": [
       { "id": "board", "title": "Backlog.md", "filenames": ["Backlog.md Kanban"], "entry": "board/index.html", "frame": "isolated" }
     ],
-    "commands": [{ "id": "open", "title": "Backlog.md Kanban: Open", "when": "workspace" }],
-    "settings": [
-      {
-        "key": "folder",
-        "title": "Board folders",
-        "description": "One folder per line: a Backlog.md workspace or a single project. A full path, or one that starts with ~/.",
-        "type": "string",
-        "multiline": true,
-        "default": "",
-        "placeholder": "~/my-project"
-      }
-    ]
+    "commands": [{ "id": "open", "title": "Backlog.md Kanban: Open", "when": "workspace" }]
   },
   "capabilities": [{ "kind": "settings:own" }, { "kind": "workspace:read" }, { "kind": "workspace:write" }]
 }
