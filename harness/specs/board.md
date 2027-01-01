@@ -20,6 +20,23 @@ Backlog.md's own, in Orca's side panel or in a tab.
 - **S25** The side panel and the tab are both titled "Backlog.md". The plugin never opens a file that is really named so.
   Test: `titles the panel and the tab Backlog.md, without taking files of that name`
 
+### Several folders
+
+- **S26** The setting takes one folder per line, each a single project or a workspace. All their projects stand in one list
+  to pick from. A setting with one folder works as it always did.
+  Test: `shows the projects of several folders in one list`
+  Test: `takes one folder per line, each only once`
+- **S27** A folder that is missing or broken is named above the board, with the reason. The others load.
+  Test: `names the folder that failed and loads the others`
+- **S28** When the folder of the open board fails, that board stays as it was, with the reason above it, until another is picked.
+  By hand: with two folders, rename the open one; within a minute the reason shows and the cards stay. Name it back; the reason goes.
+- **S29** A card is opened and moved in the board it belongs to, also when another has the same name, prefix and card IDs.
+  The list then says where each of them is.
+  Test: `moves a card only in its own board when two boards look the same`
+  Test: `tells projects of the same name apart by their folders`
+- **S30** Only folders of the setting are read or changed, whatever a page asks for.
+  Test: `touches no folder that is not in the setting`
+
 ### Moving cards
 
 - **S6** A dropped card gets its new state and place in its file, by the rules of Backlog.md.
@@ -39,7 +56,9 @@ Backlog.md's own, in Orca's side panel or in a tab.
 ### Following changes
 
 - **S12** A change by the command line, an agent or an editor shows by itself, within a second.
+  This holds for every loaded folder, so the counts in the list of projects follow too.
   Test: `tells the board when the command line changed a task`
+  Test: `follows changes in every folder, not only in the open one`
 - **S13** A panel that was hidden is up to date when it is shown again, however long that was.
   By hand: hide the panel for more than three minutes, create a task with `backlog`, show the panel; the task is there.
 
@@ -75,8 +94,10 @@ Backlog.md's own, in Orca's side panel or in a tab.
   Test: `finds the command as npm and as Bun install it, and says when there is none`
 - **S22** A version of Backlog.md that answers in another format is named, with what to do.
   Test: `says when Backlog.md is too old or too new`
-- **S23** Without a folder, or with one that holds no board, the board says so and asks for one.
+- **S23** Without a folder, or when none of them holds a board, the board says so and asks for them, one per line, starting
+  from what is set. It saves them only when each one holds a board.
   Test: `says what is wrong with the folder`
+  Test: `saves several folders only when each one holds a board`
 
 ## Limits
 

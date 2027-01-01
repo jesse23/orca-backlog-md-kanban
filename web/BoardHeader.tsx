@@ -4,11 +4,11 @@ import { ProjectMark, TaskPrefix } from "@backlog/web/components/ProjectMark";
 import { SelectPopover } from "@backlog/web/components/ui";
 import { useI18n } from "@backlog/web/contexts/I18nContext";
 import { APP_PAGES } from "@backlog/web/lib/app-pages";
-import type { Board } from "../src/protocol";
+import type { Board, Where } from "../src/protocol";
 import { type StatePart, stateProps } from "./states";
 
 interface BoardHeaderProps {
-	board: Pick<Board, "project" | "projects" | "config"> | null;
+	board: Pick<Board, "folder" | "project" | "projects" | "config"> | null;
 	count: number;
 	/** How many of them a filter shows; the same as `count` without one. */
 	shown: number;
@@ -16,7 +16,7 @@ interface BoardHeaderProps {
 	done: number;
 	/** The cards of each state, also of those that a filter hides. */
 	parts: StatePart[];
-	onProject: (id: string | null) => void;
+	onProject: (where: Where) => void;
 	/** The filter's button, at the end of the row. */
 	action?: ReactNode;
 	/** What opens over the board from the row. */
@@ -40,7 +40,7 @@ function StateBar({ parts, statuses, className }: { parts: StatePart[]; statuses
 
 export function BoardHeader({ board, count, shown, filtered, done, parts, onProject, action, popover, children }: BoardHeaderProps) {
 	const { t } = useI18n();
-	const project = board?.projects.find((item) => item.id === board.project);
+	const project = board?.projects.find((item) => item.folder === board.folder && item.id === board.project);
 	const percent = count ? Math.round((done / count) * 100) : 0;
 	return (
 		<header className="relative z-20 flex shrink-0 flex-col gap-1.5 border-b border-line-soft panel-gutter py-1.5">
@@ -48,18 +48,25 @@ export function BoardHeader({ board, count, shown, filtered, done, parts, onProj
 				{project && (
 					// The name is the only part that gives way when the panel is narrow.
 					<div className="flex min-w-4 items-center gap-1.5 text-[13px] font-medium text-ink-2">
-						<ProjectMark id={project.id ?? undefined} />
+						<ProjectMark id={project.place ?? project.id ?? (board && board.projects.length > 1 ? project.name : undefined)} />
 						{board && board.projects.length > 1 ? (
 							<SelectPopover
 								label={t("common.project" as never)}
-								value={project.id ?? ""}
-								choices={board.projects.map((item) => ({ value: item.id ?? "", label: `${item.name} (${item.openTasks})` }))}
-								onChange={(id) => onProject(id || null)}
+								value={String(board.projects.indexOf(project))}
+								choices={board.projects.map((item, index) => ({ value: String(index), label: `${item.name} (${item.openTasks})`, badge: item.place }))}
+								onChange={(index) => {
+									const chosen = board.projects[Number(index)];
+									if (chosen) onProject({ folder: chosen.folder, project: chosen.id });
+								}}
+								title={project.place && `${project.name}, ${project.place}`}
 								showCaret
 								wrapperClassName="relative min-w-0"
 								triggerClassName="inline-flex h-7 max-w-full items-center gap-1.5 rounded-control px-1 text-[13px] text-ink-2 hover:bg-hover focus-ring"
 							>
-								<span className="truncate">{project.name}</span>
+								<span className="truncate">
+									{project.name}
+									{project.place && <span className="ml-1.5 font-mono text-[11px] font-normal text-ink-3">{project.place}</span>}
+								</span>
 							</SelectPopover>
 						) : (
 							<span className="truncate" title={project.name}>{project.name}</span>

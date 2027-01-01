@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "backlog-md-kanban",
   "name": "Backlog.md Kanban",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Your Backlog.md board in Orca's side panel or a tab, without a server. Unofficial: not affiliated with Backlog.md.",
   "author": { "name": "jesse23", "url": "https://github.com/jesse23" },
   "repository": "https://github.com/jesse23/orca-backlog-md-kanban",
@@ -29,9 +29,10 @@
     "settings": [
       {
         "key": "folder",
-        "title": "Board folder",
-        "description": "A Backlog.md workspace or a single project: a full path, or one that starts with ~/.",
+        "title": "Board folders",
+        "description": "One folder per line: a Backlog.md workspace or a single project. A full path, or one that starts with ~/.",
         "type": "string",
+        "multiline": true,
         "default": "",
         "placeholder": "~/my-project"
       }

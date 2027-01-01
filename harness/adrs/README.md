@@ -5,5 +5,6 @@
 3. [The side panel first, the tab second](0003-side-panel-first.md)
 4. [Orca's theme only, and state colors by place](0004-orca-theme-only.md)
 5. [No refresh button](0005-no-refresh-button.md)
+6. [Several board folders: one setting, one folder per line](0006-one-folder-per-line.md)
 
 A new one takes the next number and a line here. Start from the [template](template.md).

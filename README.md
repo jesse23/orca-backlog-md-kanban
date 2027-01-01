@@ -11,7 +11,7 @@ See and move your [Backlog.md](https://github.com/MrLesk/Backlog.md) tasks in [O
 
 ## What it does
 
-- **Shows the board** of one project, or of a Backlog.md workspace with several projects and a list to pick from.
+- **Shows the board** of one project, or of several with a list to pick from: from as many folders as you like, each a single project or a Backlog.md workspace.
 - **Moves cards:** drag one to another column or place. Select several with Cmd (Ctrl) or Shift and drag them together. In a narrow panel the columns scroll while you drag near the edge.
 - **Opens a card** with its description, plan, acceptance criteria, subtasks, notes and comments, to read.
 - **Filters** by text, label and priority. Click a label on a card to filter by it. Dragging still works, and hidden cards keep their order.
@@ -36,8 +36,19 @@ orca plugin install jesse23/orca-backlog-md-kanban
 Orca shows what the plugin may do and asks before it runs it.
 
 1. Open **Backlog.md** in the right sidebar.
-2. Type the folder of your project, the one that holds `backlog`, or of a Backlog.md workspace. A full path, or one that starts with `~/`. You can change it later in Settings, under Plugins.
+2. Type the folder of your project, the one that holds `backlog`, or of a Backlog.md workspace. A full path, or one that starts with `~/`. For several, put each on a line of its own. You can change them later in Settings, under Plugins.
 3. For more room, run **Backlog.md Kanban: Open** from the command palette. This opens the same board in a tab.
+
+### Several boards
+
+**Board folders** in Settings, under Plugins, takes one folder per line:
+
+```text
+~/garden
+~/bakery
+```
+
+The name at the top of the board then opens a list of all their projects. Each card stays in the folder it came from, also when two boards have the same name or the same card IDs. If a folder is missing or broken, the board names it and shows the others. A setting with one folder from an older version works as it is.
 
 If the board says that it can't find `backlog`, make sure that the command works in a new terminal, then press **Retry**.
 
@@ -47,13 +58,13 @@ A plugin with a worker runs as you: Orca doesn't lock it into a sandbox, so it c
 
 | Orca asks for | Used for |
 |---------------|----------|
-| Its own settings | To remember the board folder |
+| Its own settings | To remember the board folders |
 | Read your workspaces | To find the workspace that you open the tab from |
 | Open files in your workspaces | To open the tab |
 
 Orca's own wording for the last two is wider, as it names all that such a permission allows.
 
-Besides that, it starts the `backlog` command in your board folder, to list and open tasks and to change the state and order of those you drag, and it watches that folder for changes. It makes no network requests, starts no agents, uses no terminals and collects nothing.
+Besides that, it starts the `backlog` command in your board folders, to list and open tasks and to change the state and order of those you drag, and it watches those folders for changes. It makes no network requests, starts no agents, uses no terminals and collects nothing.
 
 Orca opens a tab only for a file. So the command makes an empty one, `.backlog-md-kanban/Backlog.md Kanban`, in the workspace you run it from, with a `.gitignore` that keeps it out of Git. You can delete that folder at any time. The side panel needs no file.
 
@@ -62,7 +73,7 @@ Orca opens a tab only for a file. So the command makes an empty one, `.backlog-m
 - Tasks can't be created or edited here, only moved. Use the `backlog` command, or your agent.
 - No milestones, documents, decisions or statistics.
 - Cards don't show how many comments a task has, and Mermaid diagrams show as their source.
-- The board needs its folder on the machine Orca's plugins run on.
+- The board needs its folders on the machine Orca's plugins run on.
 - Used on macOS. On Linux only its tests have run, and on Windows nothing has been tried.
 
 ## Credits

@@ -1,7 +1,7 @@
 // Tells when the files of a board change, whoever changed them.
 import { watch, type FSWatcher } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 
 const SETTLE_MS = 150
 /** An open board asks every minute. A folder nobody asked about for this long is no longer watched. */
@@ -41,6 +41,11 @@ export class Watches {
     })
     watcher.on('error', () => this.drop(project))
     this.open.set(project, { watcher, forget: setTimeout(() => this.drop(project), FORGET_MS) })
+  }
+
+  /** Lets go of a folder that failed. If it comes back, it may be another one, which the old watch does not see. */
+  leave(folder: string): void {
+    for (const project of [...this.open.keys()]) if (project === folder || project.startsWith(folder + sep)) this.drop(project)
   }
 
   private drop(project: string): void {

@@ -1,10 +1,11 @@
 // The worker against the real backlog command, on boards made in a temporary folder. Without the command these tests fail.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
 import { findBacklog, listCards, parseConfig } from './cli'
+import { placesOf, readFolders } from './folders'
 import { moveEdits, reorderEdits } from './order'
 import type { Answer, Board, Card } from './protocol'
 import * as main from './worker'
@@ -45,8 +46,8 @@ function good<T>(answer: Answer<T>): T {
   assert.ok(answer.ok, answer.ok ? '' : answer.message)
   return answer as T
 }
-const load = async (from: TestWorker, project?: string | null): Promise<Board> =>
-  good(await from.request('board.load', project === undefined ? {} : { project })).board
+const load = async (from: TestWorker, project?: string | null, folder?: string): Promise<Board> =>
+  good(await from.request('board.load', project === undefined ? {} : { folder, project })).board
 const column = (board: Board, status: string) => board.cards.filter((card) => card.status === status).map((card) => card.title)
 
 test('reads the columns and cards of a single project', async () => {
@@ -72,13 +73,116 @@ test('reads one project of a workspace at a time', async () => {
   assert.deepEqual(column(await load(from, 'b'), 'To Do'), ['In b'])
 })
 
+test('takes one folder per line, each only once', async () => {
+  assert.deepEqual(readFolders(''), [])
+  assert.deepEqual(readFolders('/boards/my garden, old'), [{ set: '/boards/my garden, old', folder: '/boards/my garden, old' }])
+  const both = readFolders(' ~/garden \r\n\n/boards/bakery/\n/boards/bakery\n')
+  assert.deepEqual(both.map((item) => item.set), ['~/garden', '/boards/bakery/'])
+  assert.deepEqual(both.map((item) => item.folder), [join(homedir(), 'garden'), '/boards/bakery'])
+})
+
+test('shows the projects of several folders in one list', async () => {
+  const root = temporary()
+  const [garden, village] = [join(root, 'garden'), join(root, 'village')]
+  project(garden, 'gar', ['Plant', 'Water'])
+  // A workspace without a board of its own: only a list of projects.
+  mkdirSync(village)
+  project(join(village, 'mill'), 'mil', ['Grind'])
+  project(join(village, 'inn'), 'inn', [])
+  writeFileSync(join(village, 'backlog.config.yml'), 'projects:\n  - mill\n  - inn\n')
+  // The mill is named by itself too, and is still there only once.
+  const from = await start([garden, village, join(village, 'mill')].join('\n'))
+  const board = await load(from)
+  assert.deepEqual(
+    board.projects.map(({ folder, id, openTasks }) => [folder, id, openTasks]),
+    [[garden, null, 2], [village, 'mill', 1], [village, 'inn', 0]]
+  )
+  assert.deepEqual(board.problems, [])
+  assert.deepEqual([board.folder, column(board, 'To Do')], [garden, ['Plant', 'Water']])
+  assert.deepEqual(column(await load(from, 'mill', village), 'To Do'), ['Grind'])
+  // A page from before there were several folders names only the project.
+  assert.equal((await load(from, 'inn')).project, 'inn')
+  // Finished cards don't count as open.
+  backlog(garden, 'task', 'edit', board.cards[0]!.id, '--status', 'Done')
+  assert.equal((await load(from)).projects[0]?.openTasks, 1)
+})
+
+test('names the folder that failed and loads the others', async () => {
+  const root = temporary()
+  const [garden, broken, gone] = ['garden', 'broken', 'gone'].map((name) => join(root, name)) as [string, string, string]
+  project(garden, 'gar', ['Plant'])
+  project(broken, 'bro', ['Lost'])
+  writeFileSync(join(broken, 'backlog/config.yml'), 'statuses: [unclosed\n')
+  const from = await start([gone, broken, 'bakery', garden].join('\n'))
+  const board = await load(from, null, gone)
+  assert.deepEqual([board.folder, column(board, 'To Do')], [garden, ['Plant']])
+  assert.deepEqual(board.problems.map((problem) => problem.folder), [gone, broken, 'bakery'])
+  const [first, second, third] = board.problems.map((problem) => problem.message)
+  assert.match(first as string, /gone does not exist/)
+  assert.match(second as string, /broken.*invalid value for "statuses"/)
+  assert.match(third as string, /must be a full path .* this is bakery/)
+  // Back again, and it loads without a change of the setting.
+  project(gone, 'gon', ['Found'])
+  assert.deepEqual(column(await load(from, null, gone), 'To Do'), ['Found'])
+
+  await from.deactivate()
+  const none = await (await start([broken, 'bakery'].join('\n'))).request('board.load', {})
+  assert.ok(!none.ok)
+  assert.match(none.message, /statuses[^]*\n.*bakery/)
+  assert.equal(none.setting, [broken, 'bakery'].join('\n'))
+})
+
+test('moves a card only in its own board when two boards look the same', async () => {
+  const root = temporary()
+  const [north, south] = [join(root, 'north'), join(root, 'south')]
+  for (const folder of [north, south]) project(folder, 'garden', ['First', 'Second'])
+  const from = await start(`${north}\n${south}`)
+  const [card, other] = (await load(from, null, south)).cards as [Card, Card]
+  assert.deepEqual((await load(from, null, north)).cards.map((item) => item.id), [card.id, other.id])
+  const before = cardFile(north, card.id)
+  good(await from.request('task.reorder', { folder: south, project: null, taskId: card.id, targetStatus: 'Done', orderedTaskIds: [card.id] }))
+  good(await from.request('task.move', { folder: south, project: null, taskIds: [other.id], targetStatus: 'In Progress' }))
+  assert.match(cardFile(south, card.id), /^status: Done$/m)
+  assert.match(cardFile(south, other.id), /^status: In Progress$/m)
+  assert.equal(cardFile(north, card.id), before)
+  assert.deepEqual(column(await load(from, null, north), 'To Do'), ['First', 'Second'])
+  assert.equal(good(await from.request('task.view', { folder: south, project: null, id: card.id })).task.status, 'Done')
+  assert.equal(good(await from.request('task.view', { folder: north, project: null, id: card.id })).task.status, 'To Do')
+})
+
+test('tells projects of the same name apart by their folders', () => {
+  const at = (name: string, path: string) => ({ name, path })
+  assert.deepEqual(placesOf([at('Garden', '/a/north'), at('Bakery', '/b/shop'), at('garden ', '/a/south')]), ['north', undefined, 'south'])
+  assert.deepEqual(placesOf([at('Garden', '/north/garden'), at('Garden', '/south/garden')]), ['north/garden', 'south/garden'])
+  assert.deepEqual(placesOf([at('Garden', '/garden'), at('Garden', '/old/garden')]), ['garden', 'old/garden'])
+})
+
+test('touches no folder that is not in the setting', async () => {
+  const root = temporary()
+  const [garden, bakery] = [join(root, 'garden'), join(root, 'bakery')]
+  project(garden, 'gar', ['Plant'])
+  project(bakery, 'bak', ['Bake'])
+  const from = await start(garden)
+  const where = { folder: bakery, project: null }
+  for (const refused of [
+    await from.request('task.view', { ...where, id: 'BAK-1' }),
+    await from.request('task.move', { ...where, taskIds: ['BAK-1'], targetStatus: 'Done' }),
+    await from.request('task.reorder', { ...where, taskId: 'BAK-1', targetStatus: 'Done', orderedTaskIds: ['BAK-1'] })
+  ]) {
+    assert.ok(!refused.ok)
+    assert.match(refused.message, /no longer one of the board folders/)
+  }
+  assert.match(cardFile(bakery, 'BAK-1'), /^status: To Do$/m)
+  assert.equal((await load(from, null, bakery)).folder, garden)
+})
+
 test('moves a card to its place in another column', async () => {
   const folder = temporary()
   project(folder, 'one', ['First', 'Second', 'Third'])
   const from = await start(folder)
   const [first, second, third] = (await load(from)).cards
   const move = (card: Card, ids: string[]) =>
-    from.request('task.reorder', { project: null, taskId: card.id, targetStatus: 'In Progress', orderedTaskIds: ids })
+    from.request('task.reorder', { folder, project: null, taskId: card.id, targetStatus: 'In Progress', orderedTaskIds: ids })
   good(await move(first, [first.id]))
   good(await move(second, [first.id, second.id]))
   const { changed } = good(await move(third, [first.id, third.id, second.id]))
@@ -101,10 +205,10 @@ test('a move that the command only claims to have saved is a failure', async () 
   try {
     const from = await start(folder)
     const [first, second] = (await load(from)).cards
-    const one = await from.request('task.reorder', { project: null, taskId: first!.id, targetStatus: 'Done', orderedTaskIds: [first!.id] })
+    const one = await from.request('task.reorder', { folder, project: null, taskId: first!.id, targetStatus: 'Done', orderedTaskIds: [first!.id] })
     assert.ok(!one.ok)
     assert.match(one.message, /was not saved: it is still in To Do/)
-    const both = good(await from.request('task.move', { project: null, taskIds: [first!.id, second!.id], targetStatus: 'Done' }))
+    const both = good(await from.request('task.move', { folder, project: null, taskIds: [first!.id, second!.id], targetStatus: 'Done' }))
     assert.deepEqual([both.changed, both.failures.length], [[], 2])
     assert.deepEqual(column(await load(from), 'To Do'), ['First', 'Second'])
   } finally {
@@ -117,12 +221,12 @@ test('a refused move changes nothing and says why', async () => {
   project(folder, 'one', ['First'])
   const from = await start(folder)
   const [card] = (await load(from)).cards
-  const answer = await from.request('task.reorder', { project: null, taskId: card.id, targetStatus: 'Nowhere', orderedTaskIds: [card.id] })
+  const answer = await from.request('task.reorder', { folder, project: null, taskId: card.id, targetStatus: 'Nowhere', orderedTaskIds: [card.id] })
   assert.ok(!answer.ok)
   assert.match(answer.message, /Invalid status: Nowhere/)
   assert.deepEqual((await load(from)).cards, [card])
 
-  const gone = await from.request('task.reorder', { project: null, taskId: 'ONE-9', targetStatus: 'Done', orderedTaskIds: ['ONE-9'] })
+  const gone = await from.request('task.reorder', { folder, project: null, taskId: 'ONE-9', targetStatus: 'Done', orderedTaskIds: ['ONE-9'] })
   assert.ok(!gone.ok && gone.code === 'not-found')
 })
 
@@ -132,7 +236,7 @@ test('finishes a task with open checks only after a yes', async () => {
   const from = await start(folder)
   const [card] = (await load(from)).cards
   backlog(folder, 'task', 'edit', card.id, '--ac', 'Works')
-  const input = { project: null, taskId: card.id, targetStatus: 'Done', orderedTaskIds: [card.id] }
+  const input = { folder, project: null, taskId: card.id, targetStatus: 'Done', orderedTaskIds: [card.id] }
   const answer = await from.request('task.reorder', input)
   assert.ok(!answer.ok && answer.code === 'incomplete')
   assert.equal(answer.message, 'Unchecked acceptance criteria: 1.')
@@ -147,7 +251,7 @@ test('moves several cards and names the ones that were refused', async () => {
   const from = await start(folder)
   const [first, second] = (await load(from)).cards
   backlog(folder, 'task', 'edit', second.id, '--ac', 'Works')
-  const answer = good(await from.request('task.move', { project: null, taskIds: [first.id, second.id], targetStatus: 'Done' }))
+  const answer = good(await from.request('task.move', { folder, project: null, taskIds: [first.id, second.id], targetStatus: 'Done' }))
   assert.deepEqual(answer.changed.map((card) => card.id), [first.id])
   assert.deepEqual(answer.failures.map((failure) => failure.taskId), [second.id])
   assert.equal(answer.incomplete, true)
@@ -158,8 +262,8 @@ test('reads a task, and never takes an ID for an option', async () => {
   project(folder, 'one', ['First'])
   const from = await start(folder)
   const [card] = (await load(from)).cards
-  assert.equal(good(await from.request('task.view', { project: null, id: card.id })).task.title, 'First')
-  const odd = await from.request('task.view', { project: null, id: '--help' })
+  assert.equal(good(await from.request('task.view', { folder, project: null, id: card.id })).task.title, 'First')
+  const odd = await from.request('task.view', { folder, project: null, id: '--help' })
   assert.ok(!odd.ok)
   assert.match(odd.message, /is not a task ID/)
 })
@@ -176,6 +280,25 @@ test('tells the board when the command line changed a task', async () => {
   for (let tries = 0; tries < 50 && from.posts.length === before; tries++) await new Promise((resolve) => setTimeout(resolve, 100))
   assert.ok(from.posts.length > before)
   assert.equal(from.posts.at(-1)?.event, 'board.changed')
+})
+
+test('follows changes in every folder, not only in the open one', async () => {
+  const root = temporary()
+  const [garden, village] = [join(root, 'garden'), join(root, 'village')]
+  project(garden, 'gar', ['Plant'])
+  project(village, 'vil', [])
+  project(join(village, 'mill'), 'mil', ['Grind'])
+  backlog(village, 'workspace', 'add', 'mill')
+  const from = await start(`${garden}\n${village}`)
+  for (const [open, changed] of [[garden, join(village, 'mill')], [village, garden]] as const) {
+    await load(from, open === garden ? null : 'mill', open)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    const before = from.posts.length
+    backlog(changed, 'task', 'create', 'Another')
+    for (let tries = 0; tries < 50 && from.posts.length === before; tries++) await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.ok(from.posts.length > before, `a change in ${changed} was not seen`)
+  }
+  assert.deepEqual((await load(from)).projects.map((item) => item.openTasks), [2, 2])
 })
 
 test('finds the command as npm and as Bun install it, and says when there is none', async () => {
@@ -212,6 +335,22 @@ test('says what is wrong with the folder', async () => {
   const refused = await from.request('board.setFolder', { folder: empty })
   assert.ok(!refused.ok && refused.code === 'bad-folder')
   assert.deepEqual(from.host.data().settings, { folder: '' })
+})
+
+test('saves several folders only when each one holds a board', async () => {
+  const root = temporary()
+  const [garden, bakery, empty] = ['garden', 'bakery', 'empty'].map((name) => join(root, name)) as [string, string, string]
+  project(garden, 'gar', ['Plant'])
+  project(bakery, 'bak', ['Bake'])
+  mkdirSync(empty)
+  const from = await start('')
+  const refused = await from.request('board.setFolder', { folder: `${garden}\n${empty}\n${root}/gone` })
+  assert.ok(!refused.ok)
+  assert.match(refused.message, /no Backlog\.md board in .*empty\.\n.*gone does not exist/)
+  assert.deepEqual(from.host.data().settings, { folder: '' })
+  good(await from.request('board.setFolder', { folder: `\n ${garden} \n\n${bakery}\n` }))
+  assert.deepEqual(from.host.data().settings, { folder: `${garden}\n${bakery}` })
+  assert.equal((await load(from)).projects.length, 2)
 })
 
 test('opens the tab in the focused workspace and keeps its file out of Git', async () => {
@@ -253,7 +392,7 @@ test('showing the board in the side panel makes no tab and no folder', async () 
   }
   const from = await start(workspace, { results })
   const { board } = good(await from.request('board.load', {}))
-  good(await from.request('task.view', { project: board.project, id: board.cards[0]!.id }))
+  good(await from.request('task.view', { folder: workspace, project: board.project, id: board.cards[0]!.id }))
   assert.equal(from.host.callsOf('editor.open').length, 0)
   assert.ok(!existsSync(join(workspace, '.backlog-md-kanban')))
 })
@@ -351,7 +490,7 @@ test('moves and sorts filtered cards in the files, with the hidden ones as they 
   const drop = async (moved: string, shown: string, status: string) => {
     const column = [...(await order(status))].map((title) => ids[title] as string)
     const orderedTaskIds = wholeOrder(column, [...shown].map((title) => ids[title] as string), ids[moved] as string)
-    good(await from.request('task.reorder', { project: null, taskId: ids[moved] as string, targetStatus: status, orderedTaskIds }))
+    good(await from.request('task.reorder', { folder, project: null, taskId: ids[moved] as string, targetStatus: status, orderedTaskIds }))
   }
   for (const title of 'abcde') await drop(title, `${await order('In Progress')}${title}`, 'In Progress')
   assert.equal(await order('In Progress'), 'abcde')

@@ -22,7 +22,7 @@ import { sortTasksForStatus } from "@backlog/web/lib/lanes";
 import type { TaskNesting } from "@backlog/web/lib/task-nesting";
 import { deepEqual, reconcileById } from "@backlog/web/utils/reconcile";
 import { useNavigate } from "react-router-dom";
-import type { Board as BoardData, Failure } from "../src/protocol";
+import type { Board as BoardData, Failure, Where } from "../src/protocol";
 import { ActiveFilters, ClearFilters, FilterButton, FilterPanel } from "./BoardFilter";
 import { BoardHeader } from "./BoardHeader";
 import { BoardClient } from "./client";
@@ -30,7 +30,7 @@ import { applyFilter, type BoardFilter, countFilters, filterChoices, fitFilter, 
 import { stateParts } from "./states";
 import { BoardAccess } from "./swaps/access";
 import { toTask } from "./tasks";
-import { inPanel, keepView, restoreScroll, type SavedView } from "./view";
+import { inPanel, isAt, keepView, restoreScroll, savedWhere, type SavedView } from "./view";
 
 /** Also keeps the worker and its folder watch alive, and finds what a watch cannot see, such as other Git branches. */
 const REFRESH_MS = 60_000;
@@ -38,19 +38,21 @@ const NO_TASKS: Task[] = [];
 
 type BoardInfo = Omit<BoardData, "cards">;
 const infoOf = ({ cards: _, ...info }: BoardData): BoardInfo => info;
+/** One text for the folder and project of a board, to compare it by. */
+const keyOf = ({ folder, project }: Where) => JSON.stringify([folder, project]);
 
 /** `first` is the board that was read while the page started; it is used unless the page last showed another project. */
-function useBoard(saved: string | null | undefined, first: BoardData | undefined) {
-	const start = first && (saved === undefined || saved === first.project) ? first : undefined;
-	const [project, setProject] = useState(saved);
+function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefined) {
+	const start = first && (!saved || isAt(saved, first)) ? first : undefined;
 	const [board, setBoard] = useState<BoardInfo | null>(() => (start ? infoOf(start) : null));
 	const [tasks, setTasks] = useState<Task[]>(() => start?.cards.map(toTask) ?? NO_TASKS);
 	const [failure, setFailure] = useState<Failure | null>(null);
 	const [version, setVersion] = useState(0);
 	const running = useRef(false);
 	const again = useRef(false);
-	const wanted = useRef(project);
-	wanted.current = project;
+	const wanted = useRef(saved);
+	/** The board on the screen, for what comes back after another one was picked. */
+	const onScreen = useRef(board);
 
 	const refresh = useCallback(async () => {
 		// One read at a time. What changes during a read is found by one more read after it.
@@ -62,7 +64,7 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 				again.current = false;
 				const asked = wanted.current;
 				const answer = await orca.plugin
-					.request("board.load", asked === undefined ? {} : { project: asked })
+					.request("board.load", asked ?? {})
 					.catch((error: Error): Failure => ({ ok: false, code: "failed", message: error.message }));
 				if (asked !== wanted.current) {
 					again.current = true;
@@ -75,6 +77,15 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 				const { cards } = answer.board;
 				const rest = infoOf(answer.board);
 				setFailure(null);
+				const old = onScreen.current;
+				// The folder of this board fails, and the worker answered with another one. Nobody picked that, so this one stays.
+				if (old && asked && isAt(asked, old) && !isAt(old, rest) && rest.problems.some((problem) => problem.folder === old.folder)) {
+					onScreen.current = { ...old, problems: rest.problems };
+					setBoard(onScreen.current);
+					continue;
+				}
+				wanted.current = { folder: rest.folder, project: rest.project };
+				onScreen.current = rest;
 				setBoard((current) => (deepEqual(current, rest) ? current : rest));
 				setTasks((current) => reconcileById(current, cards.map(toTask)));
 				setVersion((value) => value + 1);
@@ -98,15 +109,16 @@ function useBoard(saved: string | null | undefined, first: BoardData | undefined
 		};
 	}, [refresh]);
 
-	const choose = useCallback((next: string | null) => {
+	const choose = useCallback((next: Where) => {
 		wanted.current = next;
-		setProject(next);
 		setTasks(NO_TASKS);
 		void refresh();
 	}, [refresh]);
 
 	/** The answer to a move. Shows it at once; the refresh that follows brings what else it changed, such as blocked tasks. */
-	const applyMoved = useCallback((moved: Task[]) => {
+	const applyMoved = useCallback((from: Where, moved: Task[]) => {
+		// Another board may have cards with the same IDs.
+		if (!onScreen.current || !isAt(from, onScreen.current)) return;
 		const byId = new Map(moved.map((task) => [task.id, task]));
 		setTasks((current) => current.map((task) => byId.get(task.id) ?? task));
 	}, []);
@@ -139,10 +151,10 @@ function useFilter(saved: SavedView, board: BoardInfo | null, tasks: Task[]) {
 		setOpenState(next);
 		keepView({ filterOpen: next });
 	}, []);
-	const fitted = useRef<string | null | undefined>(undefined);
+	const fitted = useRef<string | undefined>(undefined);
 	useEffect(() => {
-		if (!board || !tasks.length || fitted.current === board.project) return;
-		fitted.current = board.project;
+		if (!board || !tasks.length || fitted.current === keyOf(board)) return;
+		fitted.current = keyOf(board);
 		const next = fitFilter(filter, tasks);
 		if (next !== filter) setFilter(next);
 	}, [board, tasks, filter, setFilter]);
@@ -151,19 +163,21 @@ function useFilter(saved: SavedView, board: BoardInfo | null, tasks: Task[]) {
 
 export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardData }) {
 	const { t } = useI18n();
-	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(saved.project, first);
+	const { board, tasks, failure, version, refresh, choose, applyMoved } = useBoard(savedWhere(saved), first);
 	const [question, setQuestion] = useState<{ reason: string; answer: (yes: boolean) => void } | null>(null);
+	const folder = board?.folder ?? "";
 	const project = board?.project ?? null;
+	const boardKey = keyOf({ folder, project });
 	/** The cards of a column in the order the board has them, those a filter hides included. */
 	const columnRef = useRef<(status: string) => string[]>(() => []);
 	const client = useMemo(
 		() =>
 			new BoardClient(
-				project,
+				{ folder, project },
 				(reason) => new Promise((resolve) => setQuestion({ reason, answer: resolve })),
 				(status, shown, moved) => wholeOrder(columnRef.current(status), shown, moved),
 			),
-		[project],
+		[folder, project],
 	);
 	const answer = (yes: boolean) => {
 		question?.answer(yes);
@@ -200,8 +214,16 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 	const routeError = readTaskRouteState(location.state).taskRouteError;
 
 	useEffect(() => {
-		if (board) keepView({ project, address: location.pathname + location.search });
-	}, [board, project, location]);
+		if (board) keepView({ folder, project, address: location.pathname + location.search });
+	}, [board, folder, project, location]);
+	// An open task belongs to its board. When another one shows than before, it closes, as that one may have a task with the same ID.
+	const last = useRef(savedWhere(saved));
+	useEffect(() => {
+		if (!board) return;
+		const moved = last.current && !isAt(last.current, board);
+		last.current = { folder, project };
+		if (moved) navigate("/board", { replace: true });
+	}, [board, folder, project, navigate]);
 	const shown = Boolean(board);
 	useEffect(() => (shown ? restoreScroll(saved) : undefined), [shown, saved]);
 
@@ -227,13 +249,18 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 								parts={parts}
 								action={tasks.length > 0 && <FilterButton filter={filter} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} />}
 								popover={!beside && filterPanel}
-								onProject={(id) => {
+								onProject={(where) => {
 									navigate("/board", { replace: true });
 									keepView({ left: 0, tops: {} });
-									choose(id);
+									choose(where);
 								}}
 							>
 								<ActiveFilters filter={filter} onChange={setFilter} />
+								{board?.problems.map(({ folder, message }) => (
+									<p key={folder + message} role="alert" className="max-h-24 overflow-y-auto rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked wrap-anywhere">
+										{message}
+									</p>
+								))}
 								{failure && (
 									<p role="alert" className="rounded-control bg-blocked-bg px-3 py-2 text-sm text-blocked">
 										{failure.message}
@@ -262,14 +289,14 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 							>
 								<TaskMotion statuses={taskStatuses}>
 									<Board
-										key={project}
+										key={boardKey}
 										tasks={tasks}
 										visibleTasks={visibleTasks}
 										filterKey={filtered ? JSON.stringify(filter) : ""}
 										nesting={nesting}
 										onOpenTask={openTask}
 										onRefreshData={refresh}
-										onTasksUpdated={applyMoved}
+										onTasksUpdated={(moved) => applyMoved({ folder, project }, moved)}
 										statuses={statuses}
 										isLoading={!board}
 										milestoneEntities={[]}
@@ -286,7 +313,7 @@ export function BoardPage({ saved, first }: { saved: SavedView; first?: BoardDat
 						{board && (
 							<BoardAccess client={client} canWrite={false}>
 								<OpenTask
-									key={project}
+									key={boardKey}
 									version={version}
 									onRefresh={refresh}
 									tasks={tasks}
@@ -368,10 +395,10 @@ function OpenTask({ version, onRefresh, tasks, statuses, priorities, types, date
 	);
 }
 
-/** Before there is a board: why, and what to do. A field for its folder, the same one as in Orca's Settings, unless the command is the trouble. */
+/** Before there is a board: why, and what to do. A field for its folders, the same one as in Orca's Settings, unless the command is the trouble. */
 function NoBoard({ failure, onRetry }: { failure: Failure; onRetry: () => Promise<void> }) {
 	const { t } = useI18n();
-	const [folder, setFolder] = useState("");
+	const [folder, setFolder] = useState(failure.setting ?? "");
 	const [refused, setRefused] = useState<string | null>(null);
 	const save = async (event: FormEvent) => {
 		event.preventDefault();
@@ -387,22 +414,29 @@ function NoBoard({ failure, onRetry }: { failure: Failure; onRetry: () => Promis
 		<main className="flex h-full items-center justify-center p-8">
 			<form onSubmit={(event) => void save(event)} className="flex w-full max-w-md flex-col gap-3">
 				<p className="font-medium text-ink">
-					{first ? "Choose a board folder" : command ? "Backlog.md is needed" : t("tasks.failedToLoad")}
+					{first ? "Choose your board folders" : command ? "Backlog.md is needed" : t("tasks.failedToLoad")}
 				</p>
-				<p role="alert" className="text-sm text-ink-2 wrap-anywhere">
-					{refused ?? (first ? "A Backlog.md workspace or a single project." : failure.message)}
+				<p role="alert" className="text-sm text-ink-2 whitespace-pre-line wrap-anywhere">
+					{refused ?? (first ? "One per line: a single project or a Backlog.md workspace." : failure.message)}
 				</p>
 				{command ? (
 					<p className="text-sm text-ink-2">
 						<a href="https://github.com/MrLesk/Backlog.md#readme" className="text-ink underline underline-offset-2">How to install Backlog.md</a>
 					</p>
 				) : (
-					<input
-						aria-label="Board folder"
+					<textarea
+						aria-label="Board folders, one per line"
 						value={folder}
 						onChange={(event) => setFolder(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || !folder.trim()) return;
+							event.preventDefault();
+							event.currentTarget.form?.requestSubmit();
+						}}
+						rows={3}
+						spellCheck={false}
 						placeholder="~/my-project"
-						className="h-9 rounded-control border border-line bg-surface px-2.5 text-sm text-ink placeholder:text-ink-3 focus-ring"
+						className="resize-y rounded-control border border-line bg-surface px-2.5 py-2 text-sm text-ink placeholder:text-ink-3 focus-ring"
 					/>
 				)}
 				<div className="flex gap-2">

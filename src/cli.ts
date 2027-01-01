@@ -61,7 +61,7 @@ export function run(command: string, folder: string, args: string[]): Promise<st
       if (/use --force to finish anyway/.test(said)) {
         return reject(new BoardError('incomplete', said.replace(/ Check them with .*$/s, '')))
       }
-      if (/No Backlog\.md project found/.test(said)) return reject(new BoardError('bad-folder', `There is no Backlog.md board in ${folder}.`))
+      if (/No Backlog(\.md project| configuration) found/.test(said)) return reject(new BoardError('bad-folder', `There is no Backlog.md board in ${folder}.`))
       reject(new BoardError(/ not found\b/.test(said) ? 'not-found' : 'failed', said || error.message))
     })
   })
@@ -89,7 +89,7 @@ async function readJson(command: string, folder: string, args: string[]): Promis
 /** `--project=<key>`: with `=`, a key that starts with a dash is never read as an option. */
 const scope = (project: string | null) => (project === null ? [] : [`--project=${project}`])
 
-export type WorkspaceProject = Project & { path: string; statuses: string[] }
+export type WorkspaceProject = Omit<Project, 'folder' | 'place'> & { path: string; statuses: string[] }
 
 /** The projects of a workspace, or none for a folder that is a single project. */
 export async function listProjects(command: string, folder: string): Promise<WorkspaceProject[]> {

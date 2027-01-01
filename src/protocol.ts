@@ -22,8 +22,19 @@ export type Card = {
   openQuestions?: number
 }
 
-/** `id` is the key `backlog --project` takes, or null for a folder that is a single project. */
-export type Project = { id: string | null; name: string; openTasks: number }
+/** Which board. The folder belongs to it: two folders may have projects, and cards, of the same name. */
+export type Where = {
+  /** One of the setting's folders, as a full path. */
+  folder: string
+  /** The key `backlog --project` takes, or null for a folder that is a single project. */
+  project: string | null
+}
+
+/** `place` is the end of its path, and only there when another project has the same name. */
+export type Project = { folder: string; id: string | null; name: string; openTasks: number; place?: string }
+
+/** A folder, or a project in it, that could not be read. `message` names it, for the person. */
+export type Problem = { folder: string; message: string }
 
 export type BoardConfig = {
   projectName: string
@@ -35,36 +46,37 @@ export type BoardConfig = {
   hideEmptyColumns: boolean
 }
 
-export type Board = { folder: string; projects: Project[]; project: string | null; config: BoardConfig; cards: Card[] }
+export type Board = Where & { projects: Project[]; problems: Problem[]; config: BoardConfig; cards: Card[] }
 
 /** Why there is no board, or why a change was refused. `message` is for the person. */
 export type Failure = {
   ok: false
   code: 'no-folder' | 'bad-folder' | 'no-backlog' | 'old-backlog' | 'incomplete' | 'not-found' | 'failed'
   message: string
+  /** What the setting holds, when there is no board to show: the person goes on from there. */
+  setting?: string
 }
 export type Answer<T> = ({ ok: true } & T) | Failure
 
 /** `backlog task view --json`, passed on as it is. */
 export type TaskView = { [key: string]: unknown; id: string }
 
-export type ReorderInput = {
-  project: string | null
+export type ReorderInput = Where & {
   taskId: string
   targetStatus: string
   orderedTaskIds: string[]
   /** Finish the task although some of its checks are open; the person said yes to that. */
   force?: boolean
 }
-export type MoveInput = { project: string | null; taskIds: string[]; targetStatus: string; force?: boolean }
+export type MoveInput = Where & { taskIds: string[]; targetStatus: string; force?: boolean }
 export type MoveFailure = { taskId: string; reason: string }
 
 export type Requests = {
-  /** The columns and cards of one project; without `project`, the first one that has tasks. Also keeps the folder watched. */
-  'board.load': { input: { project?: string | null }; output: Answer<{ board: Board }> }
-  /** Saves the board folder in the plugin's settings, if there is a board in it. */
+  /** The columns and cards of one project; if it is not there, those of the first one with open tasks. Also keeps every folder watched. */
+  'board.load': { input: Partial<Where>; output: Answer<{ board: Board }> }
+  /** Saves the board folders, one per line, in the plugin's settings, if there is a board in each. */
   'board.setFolder': { input: { folder: string }; output: Answer<{ folder: string }> }
-  'task.view': { input: { project: string | null; id: string }; output: Answer<{ task: TaskView }> }
+  'task.view': { input: Where & { id: string }; output: Answer<{ task: TaskView }> }
   /** One card to a place in a column. Answers the cards that changed. */
   'task.reorder': { input: ReorderInput; output: Answer<{ changed: Card[] }> }
   /** Several cards to the end of a column. */

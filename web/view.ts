@@ -1,6 +1,7 @@
 // Where the board runs, and what it shows again after Orca closed its page: the project, the open task, the
 // filter and the scroll position.
 
+import type { Where } from "../src/protocol";
 import type { BoardFilter } from "./filter";
 
 /**
@@ -10,6 +11,8 @@ import type { BoardFilter } from "./filter";
 export const inPanel = document.documentElement.dataset.place === "panel";
 
 export type SavedView = {
+	/** Missing in a view that was kept before the board could have several folders. */
+	folder?: string;
 	project?: string | null;
 	address?: string;
 	left?: number;
@@ -18,6 +21,12 @@ export type SavedView = {
 	/** Whether the filter panel is open beside the board. */
 	filterOpen?: boolean;
 };
+
+/** The board a view was of, if it says. */
+export const savedWhere = ({ folder, project }: SavedView): Partial<Where> | undefined => (project === undefined ? undefined : { folder, project });
+/** Whether `board` is the one that was asked for. */
+export const isAt = (asked: Partial<Where>, board: Where) =>
+	asked.project === board.project && (asked.folder === undefined || asked.folder === board.folder);
 
 const KEY = "panel-view";
 let view: SavedView = {};
