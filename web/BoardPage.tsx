@@ -51,6 +51,8 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 	const [tasks, setTasks] = useState<Task[]>(() => start?.cards.map(toTask) ?? NO_TASKS);
 	const [failure, setFailure] = useState<Failure | null>(null);
 	const [version, setVersion] = useState(0);
+	/** Another board was picked and is not there yet. Its cards are not known, and those of the old one stay until it is. */
+	const [leaving, setLeaving] = useState(false);
 	const running = useRef(false);
 	const again = useRef(false);
 	const wanted = useRef(saved);
@@ -75,6 +77,7 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 					again.current = true;
 					continue;
 				}
+				setLeaving(false);
 				const old = onScreen.current;
 				if (!answer.ok) {
 					setFailure(answer);
@@ -125,7 +128,7 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 
 	const choose = useCallback((next: Partial<Where>) => {
 		wanted.current = next;
-		setTasks(NO_TASKS);
+		setLeaving(true);
 		void refresh();
 	}, [refresh]);
 
@@ -137,7 +140,7 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 		setTasks((current) => current.map((task) => byId.get(task.id) ?? task));
 	}, []);
 
-	return { board, tasks, failure, version, refresh, choose, applyMoved };
+	return { board, tasks: leaving ? NO_TASKS : tasks, failure, version, refresh, choose, applyMoved };
 }
 
 const WIDE = "(min-width: 64rem)";

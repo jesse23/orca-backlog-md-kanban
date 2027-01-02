@@ -39,8 +39,9 @@ work, or on a full page. The board is Backlog.md's own in both.
   Test: `names the folder that failed and loads the others`
   Test: `names the project of a workspace that failed`
 - **S28** When the open board fails, it stays as it was, with the reason above it, until another is picked. The list of boards
-  goes on following changes.
+  goes on following changes. It keeps its cards too when its path is typed again, or when the one that was picked fails as well.
   Test: `keeps the open board when it fails, with a fresh list`
+  By hand: rename the folder of the open board, then add its old path with the folder button: the cards stay.
 - **S29** A card is opened and moved in the board it belongs to, also when another has the same name, prefix and card IDs.
   The list then says where each of them is.
   Test: `moves a card only in its own board when two boards look the same`
