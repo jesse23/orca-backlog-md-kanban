@@ -1,17 +1,10 @@
-// Answers the board, in the side panel or a tab, by running the backlog command. No server and no port.
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+// Answers the board, in the side panel and on the page, by running the backlog command. No server and no port.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { BoardError, editTask, findBacklog, listCards, listProjects, readConfig, viewTask, type Edit, type WorkspaceProject } from './cli'
 import { boardRoot, checkFolder, naming, placesOf, readFolders, realPath, toFolder, withoutRepeats } from './folders'
 import { moveEdits, reorderEdits } from './order'
 import { isAt, type Answer, type Board, type BoardConfig, type Card, type ListedFolder, type MoveFailure, type Problem, type Where } from './protocol'
 import { Watches } from './watch'
-
-/** Orca opens a tab only for a file, so the board hangs on this one. It stays empty and out of Git. */
-export const TAB_FOLDER = '.backlog-md-kanban'
-export const TAB_FILE = 'Backlog.md Kanban'
-const IGNORE = '# The file the Backlog.md Kanban plugin of Orca opens its tab on. Safe to delete.\n*\n'
 
 /** A project of one of the folders, and what was already read of it. */
 type Found = WorkspaceProject & { folder: string; listed: ListedFolder; read?: { config: BoardConfig; cards: Card[] } }
@@ -46,11 +39,6 @@ function queue() {
 }
 
 let watches: Watches | undefined
-
-const createOnce = (path: string, text: string) =>
-  writeFile(path, text, { flag: 'wx' }).catch((error) => {
-    if (error.code !== 'EEXIST') throw error
-  })
 
 export default function activate(orca: OrcaWorkerApi): void {
   const watching = new Watches(() => orca.panels.post('board.changed', {}))
@@ -270,22 +258,6 @@ export default function activate(orca: OrcaWorkerApi): void {
       })
     )
   )
-
-  orca.commands.register('open', async () => {
-    const context = await orca.host.call('workspace.readContext')
-    const { workspaces } = await orca.host.call('workspace.list')
-    const workspace = workspaces.find((item) => item.id === context?.workspaceId)
-    if (!workspace) throw new Error('Open a workspace in Orca first: the board opens as a tab of it.')
-    if (workspace.hostId !== null && workspace.hostId !== 'local') {
-      throw new Error(`${workspace.name} is on another computer. Open a workspace of this one first.`)
-    }
-    const folder = join(workspace.path, TAB_FOLDER)
-    await mkdir(folder, { recursive: true })
-    await createOnce(join(folder, '.gitignore'), IGNORE)
-    await createOnce(join(folder, TAB_FILE), '')
-    await orca.host.call('editor.open', { workspaceId: workspace.id, path: `${TAB_FOLDER}/${TAB_FILE}` })
-    return `The board is open in ${workspace.name}.`
-  })
 
   orca.settings.onDidChange(() => orca.panels.post('board.changed', {}))
 }

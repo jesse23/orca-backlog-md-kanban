@@ -1,4 +1,4 @@
-// The board page of the side panel and the tab: Backlog.md's page header, board and task panel, fed by the plugin's worker.
+// The board of the side panel and the full page: Backlog.md's page header, board and task panel, fed by the plugin's worker.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "@backlog/types";
 import { createTaskHierarchy } from "@backlog/utils/task-subtasks";
@@ -44,7 +44,7 @@ const infoOf = ({ cards: _, ...info }: BoardData): BoardInfo => info;
 /** One text for the folder and project of a board, to compare it by. */
 const keyOf = ({ folder, project }: Where) => JSON.stringify([folder, project]);
 
-/** `first` is the board that was read while the page started; it is used unless the page last showed another project. */
+/** `first` is the board that was read while the page started; it is used unless it is another one than the page last showed. */
 function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefined) {
 	const start = first && (!saved || isAt(saved, first)) ? first : undefined;
 	const [board, setBoard] = useState<BoardInfo | null>(() => (start ? infoOf(start) : null));
@@ -80,7 +80,7 @@ function useBoard(saved: Partial<Where> | undefined, first: BoardData | undefine
 					setFailure(answer);
 					// Asking for the same again can't help, so Retry asks for the board on screen, or for any.
 					if (refused) wanted.current = old ? { folder: old.folder, project: old.project } : undefined;
-					// The folder of this board was taken off the list, here or in the other page.
+					// The folder of this board was taken off the list, here or in the other view.
 					if (old && answer.folders && !answer.folders.some((item: ListedFolder) => item.folder === old.folder)) {
 						wanted.current = undefined;
 						onScreen.current = null;

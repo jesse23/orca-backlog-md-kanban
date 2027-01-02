@@ -32,7 +32,7 @@ A typo, a refactoring or an update of a package needs neither a SPEC change nor 
 | `orca plugin test .` | The worker against the real `backlog` command |
 
 On Linux the command of Orca is `orca-ide`. A change of looks is also checked by eye, in a dark and a light theme, at the
-width of a side panel (320 to 420 px) and in a tab.
+width of a side panel (320 to 420 px) and on the full page.
 
 ## Rules
 

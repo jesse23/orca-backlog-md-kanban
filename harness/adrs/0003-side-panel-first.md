@@ -1,6 +1,6 @@
 # 3. The side panel first, the tab second
 
-**Date:** 2026-12-30 · **Status:** accepted
+**Date:** 2026-12-30 · **Status:** replaced by [7](0007-full-page-instead-of-the-tab.md)
 
 ## Why
 

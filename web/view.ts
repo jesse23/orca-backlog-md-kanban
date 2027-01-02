@@ -4,11 +4,9 @@
 import type { Where } from "../src/protocol";
 import { type BoardFilter, readFilter } from "./filter";
 
-/**
- * The side panel has a page of its own, panel.html, that says so. `orca.document` does not tell them apart: it is there
- * in the panel too, but never answers.
- */
-export const inPanel = document.documentElement.dataset.place === "panel";
+/** "panel" or "page": panel.html and page.html each say so. */
+const place = () => document.documentElement.dataset.place;
+export const inPanel = place() === "panel";
 
 export type SavedView = {
 	/** Missing in a view that was kept before the board could have several folders. */
@@ -54,12 +52,13 @@ export function parseView(kept: unknown): SavedView {
 	return view;
 }
 
-const KEY = "panel-view";
+/** The side panel and the page share one storage, so each has a name of its own there. */
+const key = () => `${place()}-view`;
 let view: SavedView = {};
 
 export function readView(): SavedView {
 	try {
-		view = parseView(inPanel ? JSON.parse(window.localStorage.getItem(KEY) ?? "{}") : orca.document?.getViewState?.());
+		view = parseView(JSON.parse(window.localStorage.getItem(key()) ?? "{}"));
 	} catch {
 		view = {};
 	}
@@ -69,8 +68,7 @@ export function readView(): SavedView {
 /** Called on every change, not after a pause: a page that Orca closes gets no notice. */
 export function keepView(change: SavedView): void {
 	view = { ...view, ...change };
-	if (inPanel) window.localStorage.setItem(KEY, JSON.stringify(view));
-	else orca.document?.setViewState?.(view);
+	window.localStorage.setItem(key(), JSON.stringify(view));
 }
 
 const lists = () => Array.from(document.querySelectorAll<HTMLElement>("[data-motion-group] [data-motion-list]"));

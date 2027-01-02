@@ -1,4 +1,4 @@
-// Some components remember a layout in localStorage, which a sandboxed frame may refuse. Then it lasts as long as the tab.
+// Some components remember a layout in localStorage, which a sandboxed frame may refuse. Then it lasts until Orca closes the page.
 try {
 	window.localStorage.getItem("probe");
 } catch {
