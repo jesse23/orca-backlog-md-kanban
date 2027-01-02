@@ -624,6 +624,7 @@ test('is a side panel and a full page, and asks for nothing else', () => {
   // No tab, no command, no file type.
   assert.deepEqual(Object.keys(contributes), ['panels'])
   assert.deepEqual(contributes.panels.map(({ title, placement }: { title: string; placement?: string }) => [title, placement]), [['Backlog.md', undefined], ['Backlog.md', 'page']])
+  assert.notDeepEqual(contributes.panels[1].icon, contributes.panels[0].icon)
   assert.deepEqual(capabilities, [{ kind: 'settings:own' }])
   assert.equal(engines.orca, '>=1.4.330')
   // Each page says where it is, as that decides what it remembers.

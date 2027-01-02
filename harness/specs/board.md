@@ -15,7 +15,8 @@ work, or on a full page. The board is Backlog.md's own in both.
   Test: `reads a task, and never takes an ID for an option`
 - **S4** Showing the board needs no file in the workspace and makes none.
   Test: `showing the board makes no file in the workspace`
-- **S5** The same board is a side panel and a full page, each with an icon of its own in Orca. Back and Forward include the page.
+- **S5** The same board is a side panel and a full page, each with an icon in Orca. That of the page is its own, as
+  Orca has the one of the panel in its navigation already, for workspaces. Back and Forward include the page.
   There is no tab, no command, and no permission but the plugin's own settings.
   Test: `is a side panel and a full page, and asks for nothing else`
   By hand: open the page with its icon, then another view, then press Back and Forward.

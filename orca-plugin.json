@@ -21,7 +21,14 @@
   "contributes": {
     "panels": [
       { "id": "open", "title": "Backlog.md", "icon": "layers", "entry": "board/panel.html", "ui": "html", "whenHidden": "keep" },
-      { "id": "page", "title": "Backlog.md", "icon": "layers", "entry": "board/page.html", "ui": "html", "placement": "page" }
+      {
+        "id": "page",
+        "title": "Backlog.md",
+        "icon": { "path": "M4 4h2a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M11 4h2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z M18 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" },
+        "entry": "board/page.html",
+        "ui": "html",
+        "placement": "page"
+      }
     ]
   },
   "capabilities": [{ "kind": "settings:own" }]
