@@ -51,6 +51,7 @@ work, or on a full page. The board is Backlog.md's own in both.
   what was typed. The new board then shows. A folder that is there already is shown, not added twice.
   Test: `adds a folder only when it holds a board, and only once`
   Test: `adds folders that come at the same time one after the other`
+  A folder inside a board is none of its own, and neither is a link to one.
   Test: `takes no folder inside a board for a board of its own`
 - **S32** The same button opens the list of folders, each with a button that takes it off, also one that is missing or broken. A
   workspace goes as a whole. No file is touched. If its board was open, another one shows, or the first form.

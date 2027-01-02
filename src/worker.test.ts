@@ -319,6 +319,18 @@ test('takes no folder inside a board for a board of its own', async () => {
   const refused = await from.request('folder.add', { folder: deep })
   assert.ok(!refused.ok)
   assert.match(refused.message, /deep itself\. It is inside the one of .*garden\./)
+  // Nor a link to such a folder, wherever it is. One to the board itself is as good as the board.
+  const links = temporary()
+  symlinkSync(deep, join(links, 'deep'))
+  symlinkSync(garden, join(links, 'garden'))
+  const linked = await from.request('folder.add', { folder: join(links, 'deep') })
+  assert.ok(!linked.ok)
+  assert.match(linked.message, /deep itself\. It is inside the one of .*garden\./)
+  assert.deepEqual(from.host.data().settings, { folder: [garden] })
+  await from.deactivate()
+  const other = await start([])
+  assert.deepEqual(good(await other.request('folder.add', { folder: join(links, 'garden') })).where, { folder: join(links, 'garden') })
+  assert.deepEqual(column(await load(other), 'To Do'), ['Plant'])
 })
 
 test('takes a folder off the list and leaves its files alone', async () => {

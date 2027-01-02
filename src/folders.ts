@@ -30,12 +30,22 @@ export async function checkFolder({ set, folder }: ListedFolder): Promise<void> 
 const CONFIGS = ['backlog.config.yml', 'backlog/config.yml', 'backlog/config.yaml', '.backlog/config.yml', '.backlog/config.yaml', 'backlog.json']
 const exists = (path: string) => access(path).then(() => true, () => false)
 
-/** The folder whose board `backlog` finds from `folder`: itself or one above it. Itself too when none is found. */
-export async function boardRoot(folder: string): Promise<string> {
+/** The first of `folder` and the folders above it that fits. */
+async function upwards(folder: string, fits: (at: string) => Promise<boolean>): Promise<string | undefined> {
   for (let at = folder; ; at = dirname(at)) {
-    if ((await Promise.all(CONFIGS.map((name) => exists(join(at, name))))).includes(true)) return at
-    if (dirname(at) === at) return folder
+    if (await fits(at)) return at
+    if (dirname(at) === at) return undefined
   }
+}
+
+/**
+ * The folder whose board `backlog` finds from `folder`: itself or one above it. Itself too when none is found. The command
+ * runs in the real folder, so for a link the folders above its target count, not those above the link.
+ */
+export async function boardRoot(folder: string): Promise<string> {
+  const root = await upwards(await realPath(folder), async (at) => (await Promise.all(CONFIGS.map((name) => exists(join(at, name))))).includes(true))
+  // In the words of the person, as long as their path leads through it.
+  return root === undefined ? folder : ((await upwards(folder, async (at) => (await realPath(at)) === root)) ?? root)
 }
 
 /** The reason, with the folder in front unless it names it already. */
