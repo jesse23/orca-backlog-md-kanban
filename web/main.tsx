@@ -13,7 +13,7 @@ import { askWorker } from "./ask";
 import { BoardPage } from "./BoardPage";
 import { scrollColumnsWhileDragging } from "./dragScroll";
 import { ThemeProvider } from "./swaps/theme";
-import { inPanel, readView } from "./view";
+import { readView, savedWhere } from "./view";
 
 // The frame has no address bar and must never leave its page: web links open in the browser, any other link that
 // the router did not take does nothing.
@@ -41,13 +41,11 @@ scrollColumnsWhileDragging();
 const FIRST_BOARD_MS = 2500;
 
 async function start() {
+	const saved = readView();
 	const first = await Promise.race([
-		askWorker("board.load", {}).then((answer: Answer<{ board: Board }>) => (answer.ok ? answer.board : undefined), () => undefined),
+		askWorker("board.load", savedWhere(saved) ?? {}).then((answer: Answer<{ board: Board }>) => (answer.ok ? answer.board : undefined), () => undefined),
 		new Promise<undefined>((resolve) => setTimeout(resolve, FIRST_BOARD_MS)),
 	]);
-	// Orca counts the tab as loaded once it reads its document. The file is only what the tab hangs on: it stays as it is.
-	if (!inPanel) await orca.document?.get().catch(() => undefined);
-	const saved = readView();
 	const locale = matchSupportedLocale(orca.locale) ?? "en";
 	createRoot(document.getElementById("root") as HTMLElement).render(
 		<StrictMode>

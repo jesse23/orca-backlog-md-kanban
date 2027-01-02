@@ -172,7 +172,7 @@ export async function listCards(command: string, folder: string, project: string
 }
 
 const TASK_ID = /^[\w.-]+$/
-/** Task IDs come from the board tab and stand alone among the arguments, so they must not look like an option. */
+/** Task IDs come from the page and stand alone among the arguments, so they must not look like an option. */
 function checked(id: string): string {
   if (!TASK_ID.test(id) || id.startsWith('-')) throw new BoardError('failed', `${id} is not a task ID.`)
   return id

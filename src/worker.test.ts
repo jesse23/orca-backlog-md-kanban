@@ -1,6 +1,6 @@
 // The worker against the real backlog command, on boards made in a temporary folder. Without the command these tests fail.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, assert, mockHost, mountWorker, test, type TestWorker } from 'orca/testing'
@@ -212,10 +212,11 @@ function asOrca<T>(input: T): T {
   return input
 }
 
-/** The page's own module for the saved view, in a side panel that kept `kept`. */
-async function savedView(kept: string) {
-  const window = { localStorage: { getItem: () => kept, setItem: () => undefined } }
-  Object.assign(globalThis, { document: { documentElement: { dataset: { place: 'panel' } } }, window })
+/** The page's own module for the saved view, in a side panel that kept `kept`, or at a place with its storage. */
+async function savedView(kept: string | Map<string, string>, place = 'panel') {
+  const storage = typeof kept === 'string' ? new Map([['panel-view', kept]]) : kept
+  const window = { localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value) } }
+  Object.assign(globalThis, { document: { documentElement: { dataset: { place } } }, window })
   return import('../web/view')
 }
 
@@ -318,6 +319,18 @@ test('takes no folder inside a board for a board of its own', async () => {
   const refused = await from.request('folder.add', { folder: deep })
   assert.ok(!refused.ok)
   assert.match(refused.message, /deep itself\. It is inside the one of .*garden\./)
+  // Nor a link to such a folder, wherever it is. One to the board itself is as good as the board.
+  const links = temporary()
+  symlinkSync(deep, join(links, 'deep'))
+  symlinkSync(garden, join(links, 'garden'))
+  const linked = await from.request('folder.add', { folder: join(links, 'deep') })
+  assert.ok(!linked.ok)
+  assert.match(linked.message, /deep itself\. It is inside the one of .*garden\./)
+  assert.deepEqual(from.host.data().settings, { folder: [garden] })
+  await from.deactivate()
+  const other = await start([])
+  assert.deepEqual(good(await other.request('folder.add', { folder: join(links, 'garden') })).where, { folder: join(links, 'garden') })
+  assert.deepEqual(column(await load(other), 'To Do'), ['Plant'])
 })
 
 test('takes a folder off the list and leaves its files alone', async () => {
@@ -342,7 +355,7 @@ test('takes a folder off the list and leaves its files alone', async () => {
   assert.deepEqual(files(), before)
 })
 
-test('tells the other page when the list of folders changes', async () => {
+test('tells the other view when the list of folders changes', async () => {
   const garden = temporary()
   project(garden, 'gar', ['Plant'])
   const from = await start([])
@@ -351,6 +364,21 @@ test('tells the other page when the list of folders changes', async () => {
   const before = from.posts.length
   good(await from.request('folder.remove', { folder: garden }))
   assert.ok(from.posts.length > before)
+})
+
+test('tells the other view when a card was moved', async () => {
+  const garden = temporary()
+  project(garden, 'gar', ['Plant'])
+  const from = await start(garden)
+  const { cards } = await load(from)
+  // A new watch can still report the files that were just written.
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  const before = from.posts.length
+  good(await from.request('task.move', { folder: garden, project: null, taskIds: [cards[0]!.id], targetStatus: 'Done' }))
+  for (let tries = 0; tries < 50 && from.posts.length === before; tries++) await new Promise((resolve) => setTimeout(resolve, 100))
+  assert.equal(from.posts.at(-1)?.event, 'board.changed')
+  assert.ok(from.posts.length > before)
+  assert.deepEqual(column(await load(from), 'Done'), ['Plant'])
 })
 
 test('moves a card only in its own board when two boards look the same', async () => {
@@ -591,48 +619,45 @@ test('says what is wrong with the folder', async () => {
 })
 
 
-test('opens the tab in the focused workspace and keeps its file out of Git', async () => {
-  const workspace = temporary()
-  const row = { id: 'w', kind: 'folder', name: 'here', path: workspace, branch: null, hostId: 'local' }
-  const results = {
-    'workspace.readContext': { workspaceId: 'w', branch: '', displayName: 'here', terminals: [] },
-    'workspace.list': { workspaces: [row], truncated: false },
-    'editor.open': { opened: true }
+test('is a side panel and a full page, and asks for nothing else', () => {
+  const { contributes, capabilities, engines } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
+  // No tab, no command, no file type.
+  assert.deepEqual(Object.keys(contributes), ['panels'])
+  assert.deepEqual(contributes.panels.map(({ title, placement }: { title: string; placement?: string }) => [title, placement]), [['Backlog.md', undefined], ['Backlog.md', 'page']])
+  assert.notDeepEqual(contributes.panels[1].icon, contributes.panels[0].icon)
+  assert.deepEqual(capabilities, [{ kind: 'settings:own' }])
+  assert.equal(engines.orca, '>=1.4.330')
+  // Each page says where it is, as that decides what it remembers.
+  for (const { entry, placement } of contributes.panels) {
+    assert.match(readFileSync(new URL(`../${entry}`, import.meta.url), 'utf8'), new RegExp(`<html data-place="${placement ?? 'panel'}"`))
   }
-  const from = await start('', { results })
-  assert.equal(await from.command('open'), 'The board is open in here.')
-  await from.command('open')
-  assert.deepEqual(from.host.callsOf('editor.open')[0], { workspaceId: 'w', path: '.backlog-md-kanban/Backlog.md Kanban' })
-  assert.ok(existsSync(join(workspace, '.backlog-md-kanban/Backlog.md Kanban')))
-  assert.match(readFileSync(join(workspace, '.backlog-md-kanban/.gitignore'), 'utf8'), /^\*$/m)
-  assert.deepEqual(from.refusals, [])
 })
 
-test('titles the panel and the tab Backlog.md, without taking files of that name', () => {
-  const { contributes } = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
-  const [panel] = contributes.panels
-  const [editor] = contributes.customEditors
-  assert.equal(panel.title, 'Backlog.md')
-  assert.equal(editor.title, 'Backlog.md')
-  assert.deepEqual(editor.filenames, [main.TAB_FILE])
-  assert.equal(editor.extensions, undefined)
-  assert.notEqual(main.TAB_FILE.toLowerCase(), 'backlog.md')
+test('the side panel and the page each keep a view of their own', async () => {
+  const kept = new Map<string, string>([['panel-view', '{"folder":"/boards/garden","project":null}']])
+  const open = (place: string) => savedView(kept, place)
+  const map = { ...NO_FILTER, labels: ['map'] }
+  // What the panel of an older version kept is still there, and the page starts without one.
+  assert.deepEqual((await open('panel')).readView(), { folder: '/boards/garden', project: null })
+  const page = await open('page')
+  assert.deepEqual(page.readView(), {})
+  page.keepView({ folder: '/boards/village', project: 'inn' })
+  page.keepView({ filter: map })
+  // Orca closes the page without a word; opened again it goes on there, and the panel where it was.
+  assert.deepEqual((await open('panel')).readView(), { folder: '/boards/garden', project: null })
+  assert.deepEqual((await open('page')).readView(), { folder: '/boards/village', project: 'inn', filter: map })
 })
 
-test('showing the board in the side panel makes no tab and no folder', async () => {
+test('showing the board makes no file in the workspace', async () => {
   const workspace = temporary()
   project(workspace, 'ONE', ['First'])
-  const row = { id: 'w', kind: 'folder', name: 'here', path: workspace, branch: null, hostId: 'local' }
-  const results = {
-    'workspace.readContext': { workspaceId: 'w', branch: '', displayName: 'here', terminals: [] },
-    'workspace.list': { workspaces: [row], truncated: false },
-    'editor.open': { opened: true }
-  }
-  const from = await start(workspace, { results })
+  const files = () => readdirSync(workspace, { recursive: true }).map(String).sort()
+  const before = files()
+  const from = await start(workspace)
   const { board } = good(await from.request('board.load', {}))
   good(await from.request('task.view', { folder: workspace, project: board.project, id: board.cards[0]!.id }))
-  assert.equal(from.host.callsOf('editor.open').length, 0)
-  assert.ok(!existsSync(join(workspace, '.backlog-md-kanban')))
+  assert.deepEqual(files(), before)
+  assert.deepEqual(from.refusals, [])
 })
 
 test('colors states by their place, whatever they are called', () => {

@@ -6,5 +6,6 @@
 4. [Orca's theme only, and state colors by place](0004-orca-theme-only.md)
 5. [No refresh button](0005-no-refresh-button.md)
 6. [Several board folders, added and removed in the panel](0006-folders-in-the-panel.md)
+7. [A full page beside the side panel, and no tab](0007-full-page-instead-of-the-tab.md)
 
 A new one takes the next number and a line here. Start from the [template](template.md).

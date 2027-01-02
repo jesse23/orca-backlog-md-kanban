@@ -1,7 +1,7 @@
 # SPEC: The board
 
-People who keep their tasks with Backlog.md, alone or with agents, see and move them in Orca, beside their work. The board is
-Backlog.md's own, in Orca's side panel or in a tab.
+People who keep their tasks with Backlog.md, alone or with agents, see and move them in Orca: in the side panel beside their
+work, or on a full page. The board is Backlog.md's own in both.
 
 ## Scenarios
 
@@ -13,12 +13,21 @@ Backlog.md's own, in Orca's side panel or in a tab.
   Test: `reads one project of a workspace at a time`
 - **S3** An opened card shows the whole task. An ID that looks like an option of the command is never taken for one.
   Test: `reads a task, and never takes an ID for an option`
-- **S4** The side panel needs no file and makes none.
-  Test: `showing the board in the side panel makes no tab and no folder`
-- **S5** The command opens the board in a tab of the focused workspace. Its empty file stays out of Git.
-  Test: `opens the tab in the focused workspace and keeps its file out of Git`
-- **S25** The side panel and the tab are both titled "Backlog.md". The plugin never opens a file that is really named so.
-  Test: `titles the panel and the tab Backlog.md, without taking files of that name`
+- **S4** Showing the board needs no file in the workspace and makes none.
+  Test: `showing the board makes no file in the workspace`
+- **S5** The same board is a side panel and a full page, each with an icon in Orca. That of the page is its own, as
+  Orca has the one of the panel in its navigation already, for workspaces. Back and Forward include the page.
+  There is no tab, no command, and no permission but the plugin's own settings.
+  Test: `is a side panel and a full page, and asks for nothing else`
+  By hand: open the page with its icon, then another view, then press Back and Forward.
+- **S25** The side panel and the page are both titled "Backlog.md". The plugin never opens a file that is really named so.
+  Test: `is a side panel and a full page, and asks for nothing else`
+- **S37** The side panel and the page each remember their own project, filter, open card and scroll position. Orca closes the page
+  whenever one leaves it; opened again, it goes on where it was.
+  Test: `the side panel and the page each keep a view of their own`
+  By hand: set a project and a filter on the page and others in the panel, leave the page, open it again.
+- **S38** Each of the two icons can be hidden in Orca itself and brought back. The plugin has no setting for it.
+  By hand: as the README says under "Only the page, or only the panel".
 
 ### Several folders
 
@@ -31,8 +40,9 @@ Backlog.md's own, in Orca's side panel or in a tab.
   Test: `names the folder that failed and loads the others`
   Test: `names the project of a workspace that failed`
 - **S28** When the open board fails, it stays as it was, with the reason above it, until another is picked. The list of boards
-  goes on following changes.
+  goes on following changes. It keeps its cards too when its path is typed again, or when the one that was picked fails as well.
   Test: `keeps the open board when it fails, with a fresh list`
+  By hand: rename the folder of the open board, then add its old path with the folder button: the cards stay.
 - **S29** A card is opened and moved in the board it belongs to, also when another has the same name, prefix and card IDs.
   The list then says where each of them is.
   Test: `moves a card only in its own board when two boards look the same`
@@ -43,12 +53,14 @@ Backlog.md's own, in Orca's side panel or in a tab.
   what was typed. The new board then shows. A folder that is there already is shown, not added twice.
   Test: `adds a folder only when it holds a board, and only once`
   Test: `adds folders that come at the same time one after the other`
+  A folder inside a board is none of its own, and neither is a link to one.
   Test: `takes no folder inside a board for a board of its own`
 - **S32** The same button opens the list of folders, each with a button that takes it off, also one that is missing or broken. A
   workspace goes as a whole. No file is touched. If its board was open, another one shows, or the first form.
   Test: `takes a folder off the list and leaves its files alone`
-- **S33** The side panel and the tab follow each other when the list changes.
-  Test: `tells the other page when the list of folders changes`
+- **S33** The side panel and the page have the same list, and follow each other when it changes or a card is moved.
+  Test: `tells the other view when the list of folders changes`
+  Test: `tells the other view when a card was moved`
 - **S34** Adding and removing works by keyboard, at 320 px, and when no folder loads.
   By hand: at 320 px, reach the button with Tab, add a folder with Enter, take one off with Space, close with Escape. Then
   rename all listed folders and reload: the form lists them, and they can be taken off.
@@ -130,4 +142,4 @@ Backlog.md's own, in Orca's side panel or in a tab.
 - Cards don't show how many comments a task has: the command's list doesn't say.
 - Mermaid diagrams show as their source.
 - The page itself has no automatic tests in a browser. The worker, the filter and the colors have tests; the rest is by hand.
-- Backlog.md 2.1 or newer, Orca 1.4.291 or newer.
+- Backlog.md 2.1 or newer, Orca 1.4.330 or newer.

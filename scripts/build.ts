@@ -1,4 +1,4 @@
-// Bundles the board tab into board/, which Orca loads. `--from <checkout>` builds from a Backlog.md checkout instead of
+// Bundles the board into board/, which Orca loads. `--from <checkout>` builds from a Backlog.md checkout instead of
 // vendor/backlog and reports the files it used, for scripts/vendor.ts.
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -57,9 +57,8 @@ export async function build(backlog = resolve(root, "vendor/backlog"), outdir = 
 	for (const log of result.logs) console.error(log);
 	if (!result.success) process.exit(1);
 	const page = await readFile(resolve(root, "web/index.html"), "utf8");
-	await writeFile(resolve(outdir, "index.html"), page);
-	// The same page for the side panel. It says where it is, because the page cannot find that out by itself.
-	await writeFile(resolve(outdir, "panel.html"), page.replace("<html ", '<html data-place="panel" '));
+	// The same board twice. Each says where it is, because it cannot find that out by itself.
+	for (const place of ["page", "panel"]) await writeFile(resolve(outdir, `${place}.html`), page.replace('data-place="page"', `data-place="${place}"`));
 	for (const output of result.outputs) console.log(output.path.slice(root.length + 1), `${Math.round(output.size / 1024)} KiB`);
 	if (outdir === resolve(root, "board")) {
 		await writeNotices([...Object.keys(result.metafile?.inputs ?? {}), "node_modules/tailwindcss/index.css"]);

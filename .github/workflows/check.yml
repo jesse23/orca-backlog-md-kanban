@@ -19,9 +19,9 @@ jobs:
     env:
       BUN: 1.5.0
       BACKLOG: 2.1.1
-      ORCA: 1.4.328
+      ORCA: 1.4.330
       # Of orca-server-linux-x64.tar.gz in that release of stablyai/orca. Change it together with the version.
-      ORCA_SHA256: 44e69c82941aac93f6ccbf0424425af09b1ed18eddeb22a29a41be8edfbd159a
+      ORCA_SHA256: 1a054dc48b3fad68b50f163b8960198d54233af9bb1edd87c4741aaed060d9fe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
