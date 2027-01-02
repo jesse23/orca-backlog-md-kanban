@@ -8,10 +8,10 @@
   "repository": "https://github.com/jesse23/orca-backlog-md-kanban",
   "license": "MIT",
   "icon": "images/icon.png",
-  "cover": { "path": "images/tab-dark.png", "alt": "A Backlog.md board with five columns in a tab of Orca, dark theme" },
+  "cover": { "path": "images/page-dark.png", "alt": "A Backlog.md board with five columns on a full page of Orca, dark theme" },
   "screenshots": [
-    { "path": "images/panels.png", "alt": "The board in the side panel, and the panel with its filter open", "caption": "In the side panel, with a filter for text, labels and priority" },
-    { "path": "images/tab-light.png", "alt": "The whole board in a tab, light theme", "caption": "In a tab, in Orca's light theme", "theme": "light" },
+    { "path": "images/panels.png", "alt": "The board in the side panel, with its list of board folders and with its filter open", "caption": "In the side panel, with a list of board folders and a filter" },
+    { "path": "images/page-light.png", "alt": "The whole board on a full page, light theme", "caption": "On a full page, in Orca's light theme", "theme": "light" },
     { "path": "images/card-dark.png", "alt": "An opened task with its description, subtasks and acceptance criteria", "caption": "An opened task", "theme": "dark" }
   ],
   "engines": { "orca": ">=1.4.330" },

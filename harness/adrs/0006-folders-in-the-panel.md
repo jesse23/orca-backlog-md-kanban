@@ -26,5 +26,5 @@ The plugin takes a list of folders, each a single project or a workspace. They a
 ## What it costs
 
 - Orca's Settings no longer show which folders are used.
-- It rests on Orca keeping settings that are not declared. Its versions 1.4.291 to 1.4.329 do.
+- It rests on Orca keeping settings that are not declared. Its versions 1.4.291 to 1.4.330 do.
 - Each read runs the `backlog` command for every folder, side by side. The slowest one decides when the board shows.
